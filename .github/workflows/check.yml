@@ -27,9 +27,10 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup show active-toolchain
-      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+      - run: cargo test --locked --workspace --all-features
       - run: cargo test --locked --workspace
-      - run: cargo doc --locked --workspace --no-deps
+      - run: cargo doc --locked --workspace --all-features --no-deps
 
   dependencies:
     runs-on: ubuntu-24.04

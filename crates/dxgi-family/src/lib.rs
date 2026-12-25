@@ -17,6 +17,7 @@ pub use names::{dxgi_named, format_name, format_number, format_tabled, NAMES};
 /// How an engine makes its textures: as Unreal makes them, a format with an sRGB twin as its family's typeless member and
 /// any other as it is stored, or each as it is stored, as Unity makes them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Made {
     Typeless,
     Stored,
@@ -109,6 +110,7 @@ pub fn typed(dxgi: u32) -> u32 {
 
 /// The colour space a texture is viewed in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ColourSpace {
     Srgb,
     Linear,

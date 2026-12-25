@@ -6,5 +6,12 @@ description = "DXGI's formats: their names, families, typeless twins and colour 
 license.workspace = true
 publish.workspace = true
 
+[features]
+# A format's element, how an engine makes its textures and a colour space, written and read.
+serde = ["dep:serde"]
+
+[dependencies]
+serde = { workspace = true, optional = true }
+
 [lints]
 workspace = true

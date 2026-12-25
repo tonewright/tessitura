@@ -93,3 +93,12 @@ fn a_family_is_written_as_one_word_for_every_view_of_it_and_read_back_as_its_typ
     assert_eq!(crate::family_word(91).and_then(crate::family_of_word), Some(crate::typeless(87)));
     assert!(crate::family_word(80).is_none() && crate::family_of_word("bc4").is_none());
 }
+
+#[cfg(feature = "serde")]
+#[test]
+fn an_element_is_read_back_from_a_number_a_typed_buffer_takes_and_refused_from_any_other() {
+    use super::Element;
+    use serde::de::{value::Error, Deserialize, IntoDeserializer};
+    let read = |dxgi: u32| Element::deserialize(IntoDeserializer::<Error>::into_deserializer(dxgi)).ok();
+    assert_eq!([2, 45, 71, 900].map(read), [Element::parse("R32G32B32A32_FLOAT"), None, None, None]);
+}

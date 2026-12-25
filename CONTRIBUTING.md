@@ -11,9 +11,10 @@ subject. Keep one change on a branch. For two at once use a worktree, each with 
 While working, run the narrow test: `cargo test --locked -p <crate> <words>`. Before a commit, all of these:
 
 ```
-cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo test --locked --workspace --all-features
 cargo test --locked --workspace
-cargo doc --locked --workspace --no-deps
+cargo doc --locked --workspace --all-features --no-deps
 ```
 
 - **A change of speed** is measured before and after ([BENCHMARKS](docs/BENCHMARKS.md)).

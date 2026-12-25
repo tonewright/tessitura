@@ -26,6 +26,7 @@ intel_tex_2 = "0.5"
 png = { version = "0.18", default-features = false }
 rayon = "1"
 rustc-hash = "2"
+serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 # The two below are held to one version each, as another decodes a JPEG to other texels.
 zune-core = { version = "=0.5.3", default-features = false, features = ["std"] }

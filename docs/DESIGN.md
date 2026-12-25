@@ -43,7 +43,9 @@ file format, a GPU's rules or a plain loop. If it needs an opinion about what a 
    a channel held exact, BC1's clear texels. *Beat: an encoder of our own, for its upkeep; Overtone measured
    seven BC7 encoders on its users' textures, and Intel's gave the best alpha and the smallest worst error.*
 8. **Formats are a closed set, not a trait**: they are known, and a table can be read, listed and tested whole.
-9. **DXGI's formats are a crate apart, using nothing**, for a program that reads their names and never a texel.
+9. **DXGI's formats are a crate apart, using nothing**, for a program that reads their names and never a texel. Its `serde` feature, off unless asked for, writes and reads an element, a colour space and
+   how textures are made, for a program that keeps them; a number no element has is refused. *Beat: a copy of the crate
+   in the program that keeps them, which is what there was.*
 
 ## Why not another library
 

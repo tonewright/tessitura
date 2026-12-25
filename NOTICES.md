@@ -9,7 +9,7 @@ Tessitura itself is [GPL-3.0-or-later](LICENSE), Copyright 2026 stringwright.
 | `bcdec_rs`, a port of [bcdec](https://github.com/iOrange/bcdec) | decoding BC1 to BC6H, and BC7 where a processor has no AVX2 | MIT |
 | `intel_tex_2`, which carries Intel's [ISPC Texture Compressor](https://github.com/GameTechDev/ISPCTextureCompressor) built | encoding | MIT or Apache-2.0; Intel's part MIT |
 | `png`, `zune-jpeg` | PNG and JPEG | MIT or Apache-2.0; Zlib as well for `zune-jpeg` |
-| `rayon`, `rustc-hash`, `thiserror` | threads, a hash, errors | MIT or Apache-2.0 |
+| `rayon`, `rustc-hash`, `serde`, `thiserror` | threads, a hash, formats kept, errors | MIT or Apache-2.0 |
 
 They bring crates of their own, among them `ispc_rt` and `simd-adler32`, under the MIT licence alone. A program that
 ships Tessitura carries the notice of each: `cargo tree -e normal --format "{p} {l}"` lists them for its build.
