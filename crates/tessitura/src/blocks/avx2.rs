@@ -35,7 +35,7 @@ pub(super) fn colour_and_alpha<const SMOOTH: bool>(blocks: &[[u8; 16]], out: &mu
         }
         let palettes = palettes::<true>(&colours);
         for (at, ((colours, palette), alpha)) in colours.iter().zip(palettes).zip(alphas).take(eight.len()).enumerate() {
-            let alpha = if SMOOTH { smooth::<1, 1>(alpha) } else { sharp(alpha) };
+            let alpha = if SMOOTH { smooth(alpha) } else { sharp(alpha) };
             let shown = [placed_in::<3>(alpha, 0), placed_in::<3>(alpha, 1), placed_in::<3>(alpha, 2), placed_in::<3>(alpha, 3)];
             for ((line, texels), alpha) in lines.iter_mut().zip(placed(palette, *colours)).zip(shown) {
                 stored(&mut line[from + at], _mm_or_si128(texels, alpha));
@@ -50,7 +50,7 @@ pub(super) fn red<const SIGNED: bool>(blocks: &[[u8; 8]], out: &mut [u8], pitch:
     let mut lines = lines(out, pitch);
     for (at, block) in blocks.iter().enumerate() {
         let bits = u64::from_le_bytes(*block);
-        let red = if SIGNED { signed(bits) } else { smooth::<3, 2>(bits) };
+        let red = if SIGNED { signed(bits) } else { smooth(bits) };
         for (row, line) in lines.iter_mut().enumerate() {
             stored(&mut line[at], _mm_or_si128(placed_in::<0>(red, row), _mm_set1_epi32(OPAQUE)));
         }
@@ -64,7 +64,7 @@ pub(super) fn red_and_green<const SIGNED: bool>(blocks: &[[u8; 16]], out: &mut [
     for (at, block) in blocks.iter().enumerate() {
         let bits = u128::from_le_bytes(*block);
         let (red, green) = (bits as u64, (bits >> 64) as u64);
-        let (red, green) = if SIGNED { (signed(red), signed(green)) } else { (smooth::<3, 2>(red), smooth::<3, 2>(green)) };
+        let (red, green) = if SIGNED { (signed(red), signed(green)) } else { (smooth(red), smooth(green)) };
         for (row, line) in lines.iter_mut().enumerate() {
             let pair = _mm_or_si128(placed_in::<0>(red, row), placed_in::<1>(green, row));
             stored(&mut line[at], _mm_or_si128(pair, _mm_set1_epi32(OPAQUE)));
@@ -174,11 +174,11 @@ fn sharp(alpha: u64) -> __m128i {
     _mm_or_si128(four, _mm_slli_epi16::<4>(four))
 }
 
-// Eight values between two ends, sevenths or, where the first is not the larger, fifths, a nought and a full one; `SEVENTHS`
-// and `FIFTHS` are what is added before dividing, as BC3's alpha is cut and BC4's red rounded.
+// Eight values between two ends, sevenths or, where the first is not the larger, fifths, a nought and a full one: BC3's
+// alpha, BC4's red and either of BC5's, each rounded to the nearest byte.
 #[inline]
 #[target_feature(enable = "avx2")]
-fn smooth<const SEVENTHS: i16, const FIFTHS: i16>(block: u64) -> __m128i {
+fn smooth(block: u64) -> __m128i {
     let (first, second) = (block as u8, (block >> 8) as u8);
     let (first_end, second_end) = (_mm_set1_epi16(i16::from(first)), _mm_set1_epi16(i16::from(second)));
     let mixed = |of_first: __m128i, of_second: __m128i, more: i16, by: i16| {
@@ -186,9 +186,9 @@ fn smooth<const SEVENTHS: i16, const FIFTHS: i16>(block: u64) -> __m128i {
         _mm_mulhi_epu16(_mm_add_epi16(sum, _mm_set1_epi16(more)), _mm_set1_epi16(by))
     };
     let values = if first > second {
-        mixed(_mm_setr_epi16(7, 0, 6, 5, 4, 3, 2, 1), _mm_setr_epi16(0, 7, 1, 2, 3, 4, 5, 6), SEVENTHS, 9363)
+        mixed(_mm_setr_epi16(7, 0, 6, 5, 4, 3, 2, 1), _mm_setr_epi16(0, 7, 1, 2, 3, 4, 5, 6), 3, 9363)
     } else {
-        _mm_or_si128(mixed(_mm_setr_epi16(5, 0, 4, 3, 2, 1, 0, 0), _mm_setr_epi16(0, 5, 1, 2, 3, 4, 0, 0), FIFTHS, 13108), _mm_setr_epi16(0, 0, 0, 0, 0, 0, 0, 255))
+        _mm_or_si128(mixed(_mm_setr_epi16(5, 0, 4, 3, 2, 1, 0, 0), _mm_setr_epi16(0, 5, 1, 2, 3, 4, 0, 0), 2, 13108), _mm_setr_epi16(0, 0, 0, 0, 0, 0, 0, 255))
     };
     _mm_shuffle_epi8(_mm_packus_epi16(values, values), spread(block >> 16, 3))
 }

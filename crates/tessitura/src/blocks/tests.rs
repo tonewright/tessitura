@@ -12,6 +12,8 @@ fn a_block_interpolates_rounded_as_the_gpu_does() {
     assert_eq!(Format::Bc1.decode_block(&BC1_THIRD)[0][0], 3);
     assert_eq!(Format::Bc4.decode_block(&BC4_SEVENTH)[0][0], 1);
     assert_eq!(Format::Bc3.decode_block(&[BC4_SEVENTH, BC1_THIRD].concat())[0][3], 1);
+    let sevenths = [3, 0, 0x92, 0x24, 0x49, 0x92, 0x24, 0x49]; // 6 * 3 / 7, nearer 3 than 2
+    assert_eq!(Format::Bc3.decode_block(&[sevenths, BC1_THIRD].concat())[0][3], 3);
     let pair = Format::Bc5.decode_block(&[BC4_SEVENTH, BC4_SEVENTH].concat())[0];
     assert_eq!((pair[0], pair[1]), (1, 1));
 }

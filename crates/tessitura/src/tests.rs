@@ -57,3 +57,10 @@ fn texels_too_few_for_a_level_are_refused_before_one_is_written() {
     assert!(matches!(too_few, [Err(Refusal::Room { .. }), Err(Refusal::Room { wanted: 263, found: 256 }), Err(Refusal::Room { .. })]), "{too_few:?}");
     assert_eq!(rgba, [7; 256]);
 }
+
+#[test]
+fn a_surface_of_one_row_of_blocks_takes_any_pitch() {
+    let mut rgba = [7; 8];
+    Format::Bc1.decode_into(&[0; 8], ViewMut { width: 2, height: 1, pitch: 1 << 62, rgba: &mut rgba }, &InTurn).unwrap();
+    assert_eq!(rgba, [0, 0, 0, 255, 0, 0, 0, 255]);
+}

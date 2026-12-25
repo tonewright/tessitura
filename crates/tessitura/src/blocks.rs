@@ -17,7 +17,7 @@ impl Format {
     /// lacks 0 and a missing alpha 255; BC6H and a signed block clamped to zero and one. A format with no blocks reads as zeros.
     pub fn decode_block(self, block: &[u8]) -> Texels {
         let mut out = [0u8; 64];
-        into(self, block, &mut out, 16);
+        one(self, block, &mut out);
         std::array::from_fn(|at| [out[at * 4], out[at * 4 + 1], out[at * 4 + 2], out[at * 4 + 3]])
     }
 }
@@ -38,7 +38,7 @@ pub fn clear_unit(format: u32) -> Option<&'static [u8]> {
 
 pub(crate) fn band(format: Format, bytes: &[u8], width: usize, out: &mut [u8], pitch: usize) {
     let (whole, size) = (width / 4, format.unit().1);
-    for (blocks, out) in bytes.chunks_exact(width.div_ceil(4) * size).zip(out.chunks_mut(4 * pitch)) {
+    for (blocks, out) in bytes.chunks_exact(width.div_ceil(4) * size).zip(out.chunks_mut(pitch.saturating_mul(4))) {
         let lines = out.len().div_ceil(pitch);
         let straight = if lines == 4 { whole } else { 0 };
         let (inside, partial) = blocks.split_at(straight * size);
@@ -47,12 +47,21 @@ pub(crate) fn band(format: Format, bytes: &[u8], width: usize, out: &mut [u8], p
         }
         let mut texels = [0u8; 64];
         for (at, block) in (straight..).zip(partial.chunks_exact(size)) {
-            into(format, block, &mut texels, 16);
+            one(format, block, &mut texels);
             let wide = 4.min(width - at * 4) * 4;
             for line in 0..lines {
                 out[line * pitch + at * 16..][..wide].copy_from_slice(&texels[line * 16..][..wide]);
             }
         }
+    }
+}
+
+// One block, its rows sixteen bytes apart. BC1's kernel mixes eight blocks' colours at once, which one alone does not pay for.
+fn one(format: Format, block: &[u8], out: &mut [u8; 64]) {
+    match format {
+        Format::Bc1 => into(format, block, out, 16),
+        _ if format.unit().0 == 4 => row(format, &block[..format.unit().1], out, 16),
+        _ => {}
     }
 }
 
@@ -96,7 +105,13 @@ fn into(format: Format, block: &[u8], out: &mut [u8], pitch: usize) {
     match format {
         Format::Bc1 => bcdec_rs::bc1(block, out, pitch),
         Format::Bc2 => bcdec_rs::bc2(block, out, pitch),
-        Format::Bc3 => bcdec_rs::bc3(block, out, pitch),
+        Format::Bc3 => {
+            // `bcdec_rs::bc3` cuts this alpha down where it rounds BC4's red, which is the same block; its colour is BC2's.
+            let mut alpha = [0u8; 16];
+            bcdec_rs::bc4(block, &mut alpha, 4, false);
+            bcdec_rs::bc2(block, out, pitch);
+            (0..16).for_each(|at| out[at / 4 * pitch + at % 4 * 4 + 3] = alpha[at]);
+        }
         Format::Bc7 => crate::bc7::row(&block[..16], out, pitch),
         Format::Bc4 => {
             let mut red = [0u8; 16];
