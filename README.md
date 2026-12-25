@@ -1,44 +1,132 @@
 # Tessitura
 
-**Status:** partly built, 2026-12-25. Early and private: it reads, decodes, folds and encodes the textures games use, fast for BC7; its interface will change.
+**Status:** partly built, 2026-12-25. Early: it does its work in one program, and its interface will still change.
 
-Tessitura turns a texture's bytes into texels, and texels into a texture's bytes. It is a set of small Rust crates: a DDS,
-PNG or JPEG read, a compressed level decoded as a GPU rounds it, the levels below it built, and texels encoded again. In
-music, tessitura is where most of a part's notes lie; it is Italian for texture.
+Reads, decodes, folds and encodes the textures games use, quickly and exactly: DDS files, BC1 to BC7, and the plain
+formats beside them. In Rust, for tools and renderers that go through textures by the thousand.
 
-It opens no file: you hand it bytes, the buffer to write into and the threads to use.
+- **Fast.** Two to four times the speed of the `dds` crate on every block format, and a 4096² BC7 texture folded to a
+  256² thumbnail in 3 ms on every core and 23 on one ([BENCHMARKS](docs/BENCHMARKS.md)).
+- **Exact.** A block decodes to the texels a GPU's rules give, the same on every processor, with or without its fast path.
+- **Safe with any file.** A broken or hostile file is refused with the reason. Every reader is tested on files spoilt at
+  random, and has a fuzz target.
+- **Out of your way.** It opens no file and keeps no state. You give it bytes and, where speed matters, the buffer and the
+  threads; the short forms make an image and use rayon's pool.
+
+## Use
+
+```toml
+[dependencies]
+tessitura = { git = "https://github.com/tonewright/tessitura" }
+tessitura-encode = { git = "https://github.com/tonewright/tessitura" } # only to write compressed textures
+```
+
+It needs Rust 1.88. Leave out rayon with `default-features = false` on `tessitura`.
+
+**Decode a file's top level:**
+
+```rust
+use tessitura::{decode, Dds, Image, Refusal};
+
+fn top(file: &[u8]) -> Result<Image, Refusal> {
+    decode(&Dds::read(file)?, 0)
+}
+```
+
+**Decode many into one buffer.** Keeping the buffer matters as much as the decoder does: a new one of 64 MB costs more
+to map than to fill. `Pool` in place of `InTurn` works on every core.
 
 ```rust
 use tessitura::{Dds, InTurn, Refusal, ViewMut};
 
-fn top_level(file: &[u8]) -> Result<Vec<u8>, Refusal> {
-    let dds = Dds::read(file)?;
-    let level = dds.level(0)?; // refused where the file is shorter than it claims, before room is made for it
-    let (width, height) = (dds.width(), dds.height());
-    let mut texels = vec![0; width as usize * height as usize * 4];
-    dds.format().decode_into(level, ViewMut::of(width, height, &mut texels), &InTurn)?;
-    Ok(texels)
+fn each(files: &[Vec<u8>], mut seen: impl FnMut(u32, u32, &[u8])) -> Result<(), Refusal> {
+    let mut texels = Vec::new();
+    for file in files {
+        let dds = Dds::read(file)?;
+        let level = dds.level(0)?; // refused where the file is shorter than it says, before room is made
+        let (width, height) = (dds.width(), dds.height());
+        texels.resize(width as usize * height as usize * 4, 0);
+        dds.format().decode_into(level, ViewMut::of(width, height, &mut texels), &InTurn)?;
+        seen(width, height, &texels);
+    }
+    Ok(())
 }
 ```
 
-`Pool` in place of `InTurn` works on every core. A buffer kept from one texture to the next is the larger half of the
-speed: a new one of 64 MB costs more to map than to fill.
+**Make a BC7 texture of a picture, with its mip levels:**
+
+```rust
+use tessitura::mips::{chain, picture_rules};
+use tessitura::{write_dds, Format, Image};
+use tessitura_encode::{encode, Quality, Target};
+
+fn texture(picture: &Image) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let below = chain(picture.view(), &picture_rules(true), u32::MAX); // colour halved as light, not as bytes
+    let mut levels = Vec::new();
+    for image in std::iter::once(picture).chain(&below) {
+        levels.push(encode(image, Target::for_image(Format::Bc7, Quality::Basic, image))?.level);
+    }
+    let levels: Vec<&[u8]> = levels.iter().map(Vec::as_slice).collect();
+    Ok(write_dds(Format::Bc7.dxgi(true), picture.width, picture.height, &levels)?)
+}
+```
+
+`cargo doc --open` has the rest.
+
+## Formats
+
+| Format | Decodes to | Encoded | DXGI |
+| :--- | :--- | :---: | :--- |
+| BC1, BC3, BC7 | RGBA | yes | 70–72, 76–78, 97–99 |
+| BC2 | RGBA | | 73–75 |
+| BC4, BC5 | red, or red and green | yes | 79–80, 82–83 |
+| BC4 and BC5 signed | the same, cut to 0 to 1 | | 81, 84 |
+| BC6H unsigned | RGB, cut to 0 to 1 | | 94–95 |
+| RGBA and BGRA, 8 bits a channel | RGBA | yes | 27–29, 87–88, 90–93 |
+| R and RG, 8 bits a channel | red, or red and green | yes | 60–61, 48–49 |
+| RGBA and RG, 16 bits a channel; RG signed | rounded to 8 bits | | 11, 35, 37 |
+| RGBA half floats, R11G11B10 | cut to 0 to 1 | | 9–10, 26 |
+| R32_UINT | red, up to 255 | | 42 |
+
+Everything decodes to eight bits a channel. A channel a format lacks reads as a GPU samples it: green and blue 0, alpha
+255. DDS files are read with their mip levels, cube faces, array layers and older headers; PNG and JPEG are read as the
+pictures a texture is made from.
+
+**Not here**: ASTC, ETC, KTX2, signed BC6H, a volume's slices past the first, and texels as floats.
+
+## Speed
+
+One thread, a 4096² picture into a buffer kept, in millions of texels a second. Higher is better.
+
+| Format | Tessitura | [`dds`](https://crates.io/crates/dds) 0.2.0 | [`bcdec_rs`](https://crates.io/crates/bcdec_rs) 0.2 |
+| :--- | ---: | ---: | ---: |
+| BC1 | **3,150** | 1,160 | 1,460 |
+| BC3 | **2,850** | 750 | 1,060 |
+| BC5 | **2,750** | 660 | – |
+| BC6H | **690** | 160 | – |
+| BC7 | **1,870** | 820 | 220 |
+| Half floats | **1,270** | 260 | – |
+| RGBA8, a plain copy | 2,330 | **3,230** | – |
+
+The three agree on every texel of the formats above but `bcdec_rs` on BC3's alpha, which it cuts down where the others
+round. The fast paths need AVX2 and F16C, which x86 processors have had since about 2013; on any other, blocks are
+decoded by `bcdec_rs` itself. [BENCHMARKS](docs/BENCHMARKS.md) has every format, every core and how to run it on your own
+machine and files.
 
 ## Crates
 
 | Crate | Holds |
 | :--- | :--- |
-| [`tessitura`](crates/tessitura) | formats, DDS, PNG and JPEG, decoding, the levels below an image, sampling |
-| [`tessitura-encode`](crates/tessitura-encode) | encoding whole levels or only the blocks that changed, and a small level straight from a large one's blocks |
-| [`dxgi-family`](crates/dxgi-family) | DXGI's formats by name, family and colour space |
+| [`tessitura`](crates/tessitura) | formats, DDS, PNG and JPEG, decoding, mip levels, sampling |
+| [`tessitura-encode`](crates/tessitura-encode) | encoding a level or only the blocks that changed, by Intel's ISPC encoder, and a small level straight from a large one's blocks |
+| [`dxgi-family`](crates/dxgi-family) | DXGI's formats by name, family and colour space, with no dependency |
 
-## Where it stands
+## More
 
-- **Formats**: BC1 to BC7, and the uncompressed formats of 8, 16 and packed 11 bits a channel, and
-  `R32_UINT`. BC6H and floats decode to bytes, cut to 0 to 1.
-- **Speed**: a 4096² BC7 texture is folded to 256² in about 3 ms on a desktop, 22 on one thread
-  ([BENCHMARKS](docs/BENCHMARKS.md)).
-- **Not yet**: ASTC, ETC, KTX2, volume textures, texels as floats, and kernels of our own for any format but BC7
-  ([DESIGN](docs/DESIGN.md)).
+[DESIGN](docs/DESIGN.md) says what belongs here, the choices made and what comes next. [CHANGELOG](CHANGELOG.md) says what
+changed, and [CONTRIBUTING](CONTRIBUTING.md) how to change it: `cargo test` needs nothing private.
 
-[GPL-3.0-or-later](LICENSE). What it is built with is in [NOTICES](NOTICES.md).
+In music, a tessitura is where most of a part's notes lie; in Italian it is texture.
+
+[GPL-3.0-or-later](LICENSE), so a program that ships Tessitura is under the GPL too. What it is built with is in
+[NOTICES](NOTICES.md).

@@ -77,3 +77,7 @@ pub enum Refusal {
     #[error("BC1 would drop the image's alpha")]
     Alpha,
 }
+
+#[cfg(doctest)]
+#[doc = include_str!("../../../README.md")]
+struct Readme;

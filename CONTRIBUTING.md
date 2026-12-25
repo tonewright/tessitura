@@ -18,6 +18,7 @@ cargo doc --locked --workspace --all-features --no-deps
 ```
 
 - **A change of speed** is measured before and after ([BENCHMARKS](docs/BENCHMARKS.md)).
+- **A change a program would notice** has a line in the [CHANGELOG](CHANGELOG.md).
 - **A change of dependencies** also runs `cargo deny --locked check licenses advisories sources bans`.
 
 [The workflow](.github/workflows/check.yml) runs them on Windows, on Linux with an x86 and an ARM processor, and once a

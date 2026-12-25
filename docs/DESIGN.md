@@ -1,6 +1,6 @@
 # Tessitura's design
 
-**Status:** partly built, 2026-12-25. What belongs in Tessitura, the choices it rests on and what each beat, and the steps ahead. Steps 1 and 2 stand.
+**Status:** partly built, 2026-12-25. What belongs in Tessitura, the choices it rests on and what each beat, and the steps ahead. Steps 1 and 2 stand, and 6 but for ARM.
 
 ## Scope
 
@@ -48,15 +48,23 @@ file format, a GPU's rules or a plain loop. If it needs an opinion about what a 
 8. **Formats are a closed set, not a trait**: they are known, and a table can be read, listed and tested whole. The set
    grows, as the refusals and the rules do, so each of those enums is `non_exhaustive`: a program that matches on one
    says what it does with the rest. *Beat: a new format breaking every program that lists them.*
-9. **DXGI's formats are a crate apart, using nothing**, for a program that reads their names and never a texel. Its `serde` feature, off unless asked for, writes and reads an element, a colour space and
-   how textures are made, for a program that keeps them; a number no element has is refused. *Beat: a copy of the crate
-   in the program that keeps them, which is what there was.*
+9. **DXGI's formats are a crate apart, using nothing**, for a program that reads their names and never a texel. Its `serde`
+   feature, off unless asked for, writes and reads an element, a colour space and how textures are made, for a program
+   that keeps them; a number no element has is refused. *Beat: a copy of the crate in the program that keeps them, which
+   is what there was.*
+10. **What is signed or wider than a byte is cut to 0 to 1.** A decode gives what a shader's sample, saturated and stored in
+    eight bits, would. *Beat: spreading a signed value over the byte, as the `dds` crate does, which reads better as a
+    picture and is no longer the value.* A caller that wants the rest waits for step 7.
+11. **What links a private or a foreign crate is a workspace of its own**: `tools/checks`, `tools/fuzz` and `tools/rivals`.
+    *Beat: one lock for all, which nobody without Metronome could resolve.*
 
 ## Why not another library
 
-- **`dds`** is the best rival: safe Rust, over 70 formats, MIT or Apache-2.0. Its texels equalled ours on every
-  format sampled but BC4, which it reads otherwise. It decodes BC7 at under half our speed on one thread, and offers, as far as seen, no rules by channel
-  and no encoding of changed blocks alone.
+- **`dds`** is the best rival: safe Rust, over 70 formats, ASTC among them, MIT or Apache-2.0. Its texels equal ours on
+  every format but BC4, R8 and the signed ones, which it reads otherwise by choice: one channel as grey, and signed
+  values spread over the byte. It decodes blocks at a quarter to a half of our speed on one thread, and offers, as far
+  as seen, no rules by channel and no encoding of changed blocks alone. A program that needs its formats or its licence
+  should take it.
 - **`ctt`** encodes only, by its own description.
 - **Decoding on the GPU** is fastest for one large picture, but asks for a device where a tool may have none, or have a
   game using it.
@@ -68,17 +76,17 @@ file format, a GPU's rules or a plain loop. If it needs an opinion about what a 
 | 1 | Decoding, folding and encoding as they stood in Overtone; decisions 1 to 4 for decoding and `reduced`; the BC7 kernel. Built |
 | 2 | This repository: the readers held to spoilt files, no side past a texture's accepted. Built |
 | 3 | A format as one row of a table: its block, channels, storage and DXGI number, where today a match stands for each |
-| 4 | Halving, encoding and the forms returning an image on a `Runner`; rayon a feature; the crate cut into its table, its decoders and its files |
+| 4 | Halving, encoding and the forms returning an image on a `Runner`; the crate cut into its table, its decoders and its files. rayon is a feature already |
 | 5 | An encoder behind a small interface, two standing today: Intel's, and ours for BC1's clear texels |
-| 6 | Kernels for BC1, BC3, BC4 and BC5, folds by rule, and NEON |
+| 6 | Kernels for BC1 to BC6H and small floats, and folds by rule. Built for AVX2; NEON is left |
 | 7 | Texels as floats, for BC6H, half floats and signed values |
 
 ## Left out
 
 - **KTX2, ETC and ASTC**: the first user brings each. A block that is not 4 by 4 waits for step 3.
-- **Volume textures and arrays past a cube's faces**: read as their first slice.
+- **A volume's slices past the first**: its levels are found and its first slice read. An array's layers are all read.
 - **Sharpened or filtered resizing**: levels halve, and nothing else.
-- **Publishing**: its owner's decision, worth asking once step 6 stands.
+- **Publishing to crates.io**: the owner decided against it for now; the README installs from Git.
 
 ## Where it came from
 
