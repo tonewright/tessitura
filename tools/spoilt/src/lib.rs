@@ -21,7 +21,7 @@ pub fn dds(bytes: &[u8]) {
     let Ok(file) = Dds::read(bytes) else { return };
     let header = file.header;
     for mip in 0..header.mips {
-        let _ = header.face_range_of(header.faces.count() - 1, mip);
+        let _ = header.face_range_of(header.surfaces() - 1, mip);
     }
     let _ = decode(&file, header.mips - 1);
     let _ = small(bytes, 16);

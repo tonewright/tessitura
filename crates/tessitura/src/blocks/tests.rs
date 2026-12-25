@@ -24,9 +24,18 @@ fn a_block_reads_the_channels_it_lacks_as_the_gpu_samples_them() {
 }
 
 #[test]
+fn a_signed_block_decodes_clamped_to_zero_and_one_by_its_signed_ends() {
+    let half = [0x40, 0xc0, 0, 0, 0, 0, 0, 0];
+    assert_eq!(Format::Bc4Snorm.decode_block(&half), [[129, 0, 0, 255]; 16]);
+    let between = [0x7f, 0x80, 0x92, 0x24, 0x49, 0x92, 0x24, 0x49];
+    assert_eq!(Format::Bc5Snorm.decode_block(&[between, half].concat()), [[182, 129, 0, 255]; 16]);
+    assert_eq!(Format::Bc4Snorm.decode_block(&[0xc0, 0x40, 0, 0, 0, 0, 0, 0]), [[0, 0, 0, 255]; 16]);
+}
+
+#[test]
 fn a_surface_is_its_blocks_texels_up_to_a_partial_last_block() {
     let (width, height) = (61usize, 38usize);
-    for format in [Format::Bc1, Format::Bc2, Format::Bc3, Format::Bc4, Format::Bc5, Format::Bc6h, Format::Bc7] {
+    for format in [Format::Bc1, Format::Bc2, Format::Bc3, Format::Bc4, Format::Bc5, Format::Bc4Snorm, Format::Bc5Snorm, Format::Bc6h, Format::Bc7] {
         let bytes = noise(format.bytes_for(width as u32, height as u32));
         let mut out = vec![0u8; width * height * 4];
         format.decode_into(&bytes, ViewMut::of(width as u32, height as u32, &mut out), &InTurn).unwrap();

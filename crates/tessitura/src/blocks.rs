@@ -8,7 +8,7 @@ pub type Texels = [[u8; 4]; 16];
 
 impl Format {
     /// The texels of one stored block as the GPU samples them: interpolated with its rounding, a channel the format
-    /// lacks 0 and a missing alpha 255; BC6H clamped to zero and one. A format with no blocks reads as zeros.
+    /// lacks 0 and a missing alpha 255; BC6H and a signed block clamped to zero and one. A format with no blocks reads as zeros.
     pub fn decode_block(self, block: &[u8]) -> Texels {
         let mut out = [0u8; 64];
         into(self, block, &mut out, 16);
@@ -72,11 +72,20 @@ fn into(format: Format, block: &[u8], out: &mut [u8], pitch: usize) {
             bcdec_rs::bc5(block, &mut pairs, 8, false);
             put(&|at| [pairs[at * 2], pairs[at * 2 + 1], 0, 255]);
         }
+        Format::Bc4Snorm => {
+            let mut red = [0f32; 16];
+            bcdec_rs::bc4_float(block, &mut red, 4, true);
+            put(&|at| [unit_byte(red[at]), 0, 0, 255]);
+        }
+        Format::Bc5Snorm => {
+            let mut pairs = [0f32; 32];
+            bcdec_rs::bc5_float(block, &mut pairs, 8, true);
+            put(&|at| [unit_byte(pairs[at * 2]), unit_byte(pairs[at * 2 + 1]), 0, 255]);
+        }
         Format::Bc6h => {
             let mut rgb = [0f32; 48];
             bcdec_rs::bc6h_float(block, &mut rgb, 12, false);
-            let byte = unit_byte;
-            put(&|at| [byte(rgb[at * 3]), byte(rgb[at * 3 + 1]), byte(rgb[at * 3 + 2]), 255]);
+            put(&|at| [unit_byte(rgb[at * 3]), unit_byte(rgb[at * 3 + 1]), unit_byte(rgb[at * 3 + 2]), 255]);
         }
         Format::Rgba8 | Format::Bgra8 | Format::Rgba16f | Format::Rgba16 | Format::Rg16 | Format::Rg16Snorm | Format::Rg8 | Format::Rg11b10f | Format::R8 | Format::R32Uint => {}
     }

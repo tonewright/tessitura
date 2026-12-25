@@ -17,6 +17,10 @@ pub enum Format {
     Bc4,
     /// Two channels — how a normal map is stored when the third is rebuilt.
     Bc5,
+    /// [`Bc4`](Self::Bc4), its values from minus one to one; it decodes clamped to zero and one, as a half float does.
+    Bc4Snorm,
+    /// [`Bc5`](Self::Bc5), its values from minus one to one; it decodes clamped to zero and one, as a half float does.
+    Bc5Snorm,
     /// Three channels of half floats, unsigned; it decodes clamped to zero and one.
     Bc6h,
     Bc7,
@@ -47,12 +51,14 @@ pub enum Format {
 
 impl Format {
     /// Every format a texture is read in.
-    pub const ALL: [Format; 17] = [
+    pub const ALL: [Format; 19] = [
         Self::Bc1,
         Self::Bc2,
         Self::Bc3,
         Self::Bc4,
         Self::Bc5,
+        Self::Bc4Snorm,
+        Self::Bc5Snorm,
         Self::Bc6h,
         Self::Bc7,
         Self::Rgba8,
@@ -78,8 +84,10 @@ impl Format {
             70..=72 => Self::Bc1,
             73..=75 => Self::Bc2,
             76..=78 => Self::Bc3,
-            79..=81 => Self::Bc4,
-            82..=84 => Self::Bc5,
+            79..=80 => Self::Bc4,
+            81 => Self::Bc4Snorm,
+            82..=83 => Self::Bc5,
+            84 => Self::Bc5Snorm,
             // BC6H_TYPELESS and BC6H_UF16. The signed 96 decodes to other values from the same bits.
             94..=95 => Self::Bc6h,
             97..=99 => Self::Bc7,
@@ -120,7 +128,9 @@ impl Format {
             (Self::Bc3, false) => 77,
             (Self::Bc3, true) => 78,
             (Self::Bc4, _) => 80,
+            (Self::Bc4Snorm, _) => 81,
             (Self::Bc5, _) => 83,
+            (Self::Bc5Snorm, _) => 84,
             (Self::Bc6h, _) => 95,
             (Self::Bc7, false) => 98,
             (Self::Bc7, true) => 99,
@@ -146,8 +156,10 @@ impl Format {
             b"DXT1" => Self::Bc1,
             b"DXT2" | b"DXT3" => Self::Bc2,
             b"DXT4" | b"DXT5" => Self::Bc3,
-            b"BC4U" | b"BC4S" | b"ATI1" => Self::Bc4,
-            b"BC5U" | b"BC5S" | b"ATI2" => Self::Bc5,
+            b"BC4U" | b"ATI1" => Self::Bc4,
+            b"BC4S" => Self::Bc4Snorm,
+            b"BC5U" | b"ATI2" => Self::Bc5,
+            b"BC5S" => Self::Bc5Snorm,
             [0, 0, 0, 0] if bits == 32 && red == 0xff => Self::Rgba8,
             [0, 0, 0, 0] if bits == 32 && red == 0xff_0000 => Self::Bgra8,
             // D3DFMT_G16R16: red the low sixteen bits, as DirectXTex writes R16G16_UNORM by default.
@@ -201,8 +213,8 @@ impl Format {
     pub fn bytes_for(self, width: u32, height: u32) -> usize {
         let blocks = |n: u32| n.div_ceil(4).max(1) as usize;
         let (across, down, each) = match self {
-            Self::Bc1 | Self::Bc4 => (blocks(width), blocks(height), 8),
-            Self::Bc2 | Self::Bc3 | Self::Bc5 | Self::Bc6h | Self::Bc7 => (blocks(width), blocks(height), 16),
+            Self::Bc1 | Self::Bc4 | Self::Bc4Snorm => (blocks(width), blocks(height), 8),
+            Self::Bc2 | Self::Bc3 | Self::Bc5 | Self::Bc5Snorm | Self::Bc6h | Self::Bc7 => (blocks(width), blocks(height), 16),
             Self::Rgba16f | Self::Rgba16 => (width as usize, height as usize, 8),
             Self::Rgba8 | Self::Bgra8 | Self::Rg16 | Self::Rg16Snorm | Self::Rg11b10f | Self::R32Uint => (width as usize, height as usize, 4),
             Self::Rg8 => (width as usize, height as usize, 2),
@@ -215,8 +227,8 @@ impl Format {
     /// alone, as the GPU samples it.
     pub fn channels(self) -> u8 {
         match self {
-            Self::Bc4 | Self::R8 | Self::R32Uint => 1,
-            Self::Bc5 | Self::Rg16 | Self::Rg16Snorm | Self::Rg8 => 2,
+            Self::Bc4 | Self::Bc4Snorm | Self::R8 | Self::R32Uint => 1,
+            Self::Bc5 | Self::Bc5Snorm | Self::Rg16 | Self::Rg16Snorm | Self::Rg8 => 2,
             Self::Bc6h | Self::Rg11b10f => 3,
             Self::Bc1 | Self::Bc2 | Self::Bc3 | Self::Bc7 | Self::Rgba8 | Self::Bgra8 | Self::Rgba16f | Self::Rgba16 => 4,
         }
@@ -317,7 +329,7 @@ impl Format {
             }
             Self::Rgba8 => [p[0], p[1], p[2], p[3]],
             Self::R32Uint => [u32::from_le_bytes([p[0], p[1], p[2], p[3]]).min(255) as u8, 0, 0, 255],
-            Self::Bc1 | Self::Bc2 | Self::Bc3 | Self::Bc4 | Self::Bc5 | Self::Bc6h | Self::Bc7 => [0; 4],
+            Self::Bc1 | Self::Bc2 | Self::Bc3 | Self::Bc4 | Self::Bc5 | Self::Bc4Snorm | Self::Bc5Snorm | Self::Bc6h | Self::Bc7 => [0; 4],
         }
     }
 }

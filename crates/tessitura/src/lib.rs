@@ -36,7 +36,7 @@ pub use runner::{InTurn, Pool, Runner};
 
 /// Which decoding this build makes: moved whenever a file decodes to other texels, so a cache of what
 /// was decoded, keyed on it, decodes again.
-pub const READING: u32 = 2;
+pub const READING: u32 = 3;
 
 /// A decoded surface, eight bits a channel.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -160,6 +160,9 @@ pub enum Refusal {
     #[error("mip {mip} of a texture with {mips}")]
     NoSuchMip { mip: u32, mips: u32 },
 
+    #[error("surface {surface} of a texture with {surfaces}")]
+    NoSuchSurface { surface: u32, surfaces: u32 },
+
     #[error("the file is {found} bytes and its header describes {wanted}")]
     Truncated { wanted: usize, found: usize },
 
@@ -199,8 +202,8 @@ pub fn decode_level(header: &Header, mip: u32, bytes: &[u8]) -> Result<Image, Re
 
 impl Format {
     /// One level of this format, `width` by `height`, decoded as the GPU samples it, each channel as stored: exactly
-    /// where [`Format::decodes_exactly`] says so, else a float or a signed sixteen bits clamped to 0 to 1, a signed
-    /// block read as unsigned and an unused channel as stored.
+    /// where [`Format::decodes_exactly`] says so, else a float or a signed value clamped to 0 to 1 and an unused channel
+    /// as stored.
     pub fn decode(self, bytes: &[u8], width: u32, height: u32) -> Result<Image, Refusal> {
         decode_surface(self, width, height, bytes)
     }

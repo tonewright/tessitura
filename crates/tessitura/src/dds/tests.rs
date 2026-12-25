@@ -404,6 +404,10 @@ fn a_pre_dx10_file_reports_the_number_its_class_is_written_as() {
     let dds = crate::Dds::read(&file).unwrap();
     assert_eq!(dds.format(), crate::Format::Bc1);
     assert_eq!(dds.dxgi(), 71);
+    for (fourcc, dxgi) in [(b"BC4S", 81), (b"BC5S", 84), (b"BC4U", 80), (b"BC5U", 83)] {
+        file[84..88].copy_from_slice(fourcc);
+        assert_eq!(Header::read(&file).unwrap().dxgi, dxgi);
+    }
 }
 
 #[test]
@@ -426,8 +430,51 @@ fn a_header_claiming_a_side_past_any_texture_is_refused_before_a_size_is_counted
     let read = |width, height| Header::read(&header(width, height, 40, Some(10))).map(|header| (header.width, header.height));
     assert_eq!((read(1 << 20, 1), read(1, 1 << 20)), (Ok((1 << 20, 1)), Ok((1, 1 << 20))));
     assert_eq!((read(u32::MAX, 4), read(4, (1 << 20) + 1)), (Err(Refusal::Side(u32::MAX)), Err(Refusal::Side((1 << 20) + 1))));
-    let whole = Header::read(&header(1 << 20, 1 << 20, 21, Some(10))).unwrap();
-    assert_eq!(whole.face_range_of(5, 20).unwrap().len(), 8);
+    let mut deepest = header(1 << 20, 1 << 20, 21, Some(10));
+    deepest[24..28].copy_from_slice(&(1u32 << 20).to_le_bytes());
+    deepest[132..136].copy_from_slice(&4u32.to_le_bytes());
+    let whole = Header::read(&deepest).unwrap();
+    assert!((whole.depth, whole.mips) == (1 << 20, 21) && whole.range_of(20).unwrap().end > 1 << 62);
+    deepest[24..28].copy_from_slice(&u32::MAX.to_le_bytes());
+    assert_eq!(Header::read(&deepest).unwrap_err(), Refusal::Side(u32::MAX));
+    deepest[132..136].copy_from_slice(&3u32.to_le_bytes());
+    deepest[140..144].copy_from_slice(&u32::MAX.to_le_bytes());
+    assert_eq!(Header::read(&deepest).unwrap().face_range_of(u32::MAX - 1, 20).unwrap(), usize::MAX..usize::MAX);
+}
+
+#[test]
+fn a_volumes_levels_are_the_first_slice_of_each_past_every_slice_of_those_above() {
+    let slices = |levels: &[(u8, usize)]| levels.iter().flat_map(|&(value, bytes)| std::iter::repeat_n(value, bytes)).collect::<Vec<u8>>();
+    let stored = slices(&[(1, 64), (2, 64 * 3), (3, 16), (4, 16), (5, 4)]);
+    let mut stated = header(8, 8, 3, Some(61));
+    stated[24..28].copy_from_slice(&4u32.to_le_bytes());
+    stated[132..136].copy_from_slice(&4u32.to_le_bytes());
+    let mut older = header(8, 8, 3, None);
+    older[24..28].copy_from_slice(&4u32.to_le_bytes());
+    older[84..88].fill(0);
+    older[88..92].copy_from_slice(&8u32.to_le_bytes());
+    older[112..116].copy_from_slice(&0x20_0000u32.to_le_bytes());
+    for file in [stated, older].map(|head| [head, stored.clone()].concat()) {
+        let dds = Dds::read(&file).unwrap();
+        assert_eq!((dds.header.depth, dds.header.surfaces()), (4, 1));
+        assert_eq!([0, 1, 2].map(|mip| dds.level(mip).unwrap().to_vec()), [vec![1; 64], vec![3; 16], vec![5; 4]]);
+    }
+}
+
+#[test]
+fn an_arrays_layers_are_read_one_by_one_and_none_past_the_last() {
+    let mut file = header(8, 8, 2, Some(61));
+    file[140..144].copy_from_slice(&3u32.to_le_bytes());
+    (0..3u8).for_each(|layer| file.extend([layer; 64 + 16]));
+    let dds = Dds::read(&file).unwrap();
+    assert_eq!((dds.header.layers, dds.header.depth, dds.header.surfaces()), (3, 1, 3));
+    assert_eq!(dds.face_level(2, 1), Ok(&[2u8; 16][..]));
+    assert_eq!(dds.face_level(3, 0), Err(Refusal::NoSuchSurface { surface: 3, surfaces: 3 }));
+    file[136..140].copy_from_slice(&4u32.to_le_bytes());
+    let cubes = Header::read(&file).unwrap();
+    assert_eq!((cubes.faces, cubes.layers), (Faces::One, 18));
+    file[28..32].copy_from_slice(&9u32.to_le_bytes());
+    assert_eq!(Header::read(&file).unwrap().layers, 1);
 }
 
 #[test]

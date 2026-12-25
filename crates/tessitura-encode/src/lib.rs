@@ -18,10 +18,10 @@ pub use reduce::reduced;
 
 use tessitura::Format;
 
-/// Whether a level of `format` is encoded here: every format read but BC2, BC6H, small floats, sixteen bits
+/// Whether a level of `format` is encoded here: every format read but BC2, BC6H, signed values, small floats, sixteen bits
 /// a channel and an index map.
 pub fn encodes(format: Format) -> bool {
-    !matches!(format, Format::Bc2 | Format::Bc6h | Format::Rgba16f | Format::Rgba16 | Format::Rg16 | Format::Rg16Snorm | Format::Rg11b10f | Format::R32Uint)
+    !matches!(format, Format::Bc2 | Format::Bc4Snorm | Format::Bc5Snorm | Format::Bc6h | Format::Rgba16f | Format::Rgba16 | Format::Rg16 | Format::Rg16Snorm | Format::Rg11b10f | Format::R32Uint)
 }
 
 /// Whether a level of `format` is encoded here for a [`Target`] that is `coarse`: those [`encodes`] holds, and the formats

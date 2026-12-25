@@ -11,8 +11,12 @@ pub struct Levels {
 }
 
 impl Header {
-    /// Where each level of each face starts in a file of `length` bytes, face by face, and how wide a row of it is;
-    /// none where the file ends before one.
+    fn alone(&self) -> bool {
+        self.faces == Faces::One && self.depth == 1 && self.layers == 1
+    }
+
+    /// Where each level of each face starts in a file of `length` bytes, face by face, and how wide a row of it is, of an
+    /// array its first layer's; none where the file ends before one.
     pub fn levels(&self, length: usize) -> Option<Levels> {
         let mut out = Levels::default();
         for face in 0..self.faces.count() {
@@ -31,7 +35,7 @@ impl Header {
     /// Its top in a file of `length` bytes, then every level of `chain`, a file of `chain_length` bytes built from it
     /// with each level below its top down to 1×1; none where `chain` is not that.
     pub fn chained(&self, length: usize, chain: &Header, chain_length: usize) -> Option<Levels> {
-        let fits = self.faces == Faces::One && chain.faces == Faces::One && self.mips < self.full_chain() && chain.mips + 1 == self.full_chain() && chain.dxgi == self.dxgi;
+        let fits = self.alone() && chain.alone() && self.mips < self.full_chain() && chain.mips + 1 == self.full_chain() && chain.dxgi == self.dxgi;
         if !fits || (chain.width, chain.height) != self.size_of(1) {
             return None;
         }
@@ -46,7 +50,7 @@ impl Header {
     /// Its own levels in a file of `length` bytes, nothing for those down to `first`, then every level of `small`, a
     /// file of `small_length` bytes built from it with each level from `first` down to 1×1; none where `small` is not that.
     pub fn over_small(&self, length: usize, small: &Header, small_length: usize, first: u32) -> Option<Levels> {
-        let fits = self.faces == Faces::One && small.faces == Faces::One && self.mips <= first && small.mips + first == self.full_chain() && small.dxgi == self.dxgi;
+        let fits = self.alone() && small.alone() && self.mips <= first && small.mips + first == self.full_chain() && small.dxgi == self.dxgi;
         if !fits || (small.width, small.height) != self.size_of(first) {
             return None;
         }

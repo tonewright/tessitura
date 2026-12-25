@@ -3,8 +3,8 @@
 
 //! The DDS container: what format, how big, and where each mip starts.
 //!
-//! Only what a preview and a shader need: a 2D surface with a mip chain, or a
-//! cube map's six of them. Volumes and arrays are read as their first slice.
+//! A 2D surface with a mip chain, a cube map's six of them, or an array's layers one by one. Of a volume the first slice
+//! of each level is read, and [`Header::depth`] says there are more.
 //!
 //! # The header comes apart from the pixels on purpose
 //!
@@ -28,6 +28,11 @@ const HEADER_DX10: usize = 148;
 const CUBE_FLAG: u32 = 0x4;
 /// `DDSCAPS2_CUBEMAP` and all six of its face bits, in a pre-DX10 header's caps2.
 const CUBE_FACES: u32 = 0xfe00;
+
+/// `DDSCAPS2_VOLUME`, in a pre-DX10 header's caps2.
+const VOLUME: u32 = 0x20_0000;
+/// `D3D10_RESOURCE_DIMENSION_TEXTURE3D`, in the DX10 extension.
+const THREE_DIMENSIONS: u32 = 4;
 
 // DDPF_BUMPDUDV: D3DFMT_V8U8 has A8L8's width and red, its bytes signed, and D3DFMT_V16U16 has G16R16's.
 const SIGNED_PIXELS: u32 = 0x8_0000;
@@ -85,6 +90,11 @@ pub struct Header {
     pub mips: u32,
     /// A cube map's six, one after another in the file, or one.
     pub faces: Faces,
+    /// How many slices deep its top level is: 1 for anything but a volume, only the first slice of whose levels is read.
+    pub depth: u32,
+    /// How many textures an array holds, one whole chain after another, an array of cubes six for each: 1 for anything
+    /// else, and for an array claiming more levels than its size has, as its layers cannot be placed.
+    pub layers: u32,
     srgb: bool,
 }
 
@@ -222,15 +232,24 @@ impl Header {
             return Err(Refusal::Side(width.max(height)));
         }
 
-        let mips = claimed.min(full_chain(width, height));
-        let flagged = match data_at {
-            HEADER_DX10 => u32_at(136) & CUBE_FLAG != 0 && u32_at(140) <= 1,
-            _ => u32_at(112) & CUBE_FACES == CUBE_FACES,
+        let (volume, array, flagged) = match data_at {
+            HEADER_DX10 => (u32_at(132) == THREE_DIMENSIONS, u32_at(140).max(1), u32_at(136) & CUBE_FLAG != 0),
+            _ => (u32_at(112) & VOLUME != 0, 1, u32_at(112) & CUBE_FACES == CUBE_FACES),
         };
-        // A face's levels are laid out as the file claims them, so a claim past its size leaves faces 1 to 5 where no
-        // stride of the levels read finds them; and D3D12 views no cube of faces that are not square.
-        let cube = flagged && width == height && claimed == mips;
-        let faces = if cube { Faces::Cube } else { Faces::One };
+        let depth = if volume { u32_at(24).max(1) } else { 1 };
+        if depth > SIDE {
+            return Err(Refusal::Side(depth));
+        }
+
+        let mips = claimed.min(full_chain(width.max(depth), height));
+        // A surface's levels are laid out as the file claims them, so a claim past its size leaves every surface but the
+        // first where no stride of the levels read finds it; and D3D12 views no cube of faces that are not square.
+        let (placed, cube) = (!volume && claimed == mips, flagged && width == height);
+        let faces = if placed && cube && array == 1 { Faces::Cube } else { Faces::One };
+        let layers = match array {
+            2.. if placed => array.saturating_mul(if cube { 6 } else { 1 }),
+            _ => 1,
+        };
         Ok(Self {
             data_at,
             format,
@@ -239,6 +258,8 @@ impl Header {
             height,
             mips,
             faces,
+            depth,
+            layers,
             srgb,
         })
     }
@@ -264,10 +285,10 @@ impl Header {
 
     /// How many levels its size allows, down to 1×1: what a full chain holds.
     pub fn full_chain(&self) -> u32 {
-        full_chain(self.width, self.height)
+        full_chain(self.width.max(self.depth), self.height)
     }
 
-    /// Where one mip sits in the file.
+    /// Where one mip sits in the file, the first slice of it in a volume.
     ///
     /// The caller may then read exactly that, a few hundred bytes for a small mip of a file that runs to 22 MB.
     pub fn range_of(&self, mip: u32) -> Result<Range<usize>, Refusal> {
@@ -278,24 +299,30 @@ impl Header {
             });
         }
 
-        let mut at = self.data_at;
-        for level in 0..mip {
-            let (w, h) = self.size_of(level);
-            at += self.format.bytes_for(w, h);
-        }
-        let (w, h) = self.size_of(mip);
-        Ok(at..at + self.format.bytes_for(w, h))
+        let at = (0..mip).fold(self.data_at, |at, level| at.saturating_add(self.level_bytes(level)));
+        let (width, height) = self.size_of(mip);
+        Ok(at..at.saturating_add(self.format.bytes_for(width, height)))
     }
 
-    /// Where one mip of a cube's face `face` sits in the file, the faces laid end to end, each with its whole chain.
+    /// Where one mip of surface `face` sits in the file, the surfaces laid end to end, each with its whole chain: a cube's
+    /// face, or an array's layer.
     pub fn face_range_of(&self, face: u32, mip: u32) -> Result<Range<usize>, Refusal> {
+        if face >= self.surfaces() {
+            return Err(Refusal::NoSuchSurface { surface: face, surfaces: self.surfaces() });
+        }
         let first = self.range_of(mip)?;
-        let face_bytes: usize = (0..self.mips).map(|level| {
-            let (w, h) = self.size_of(level);
-            self.format.bytes_for(w, h)
-        }).sum();
-        let past = face as usize * face_bytes;
-        Ok(first.start + past..first.end + past)
+        let past = (0..self.mips).fold(0usize, |past, level| past.saturating_add(self.level_bytes(level))).saturating_mul(face as usize);
+        Ok(first.start.saturating_add(past)..first.end.saturating_add(past))
+    }
+
+    /// How many surfaces the file holds, each with its whole chain: a cube's faces, or an array's layers.
+    pub fn surfaces(&self) -> u32 {
+        self.faces.count().max(self.layers)
+    }
+
+    fn level_bytes(&self, mip: u32) -> usize {
+        let (width, height) = self.size_of(mip);
+        self.format.bytes_for(width, height).saturating_mul((self.depth >> mip).max(1) as usize)
     }
 
     /// A cheap, representative slice of one mip.
@@ -420,7 +447,7 @@ impl<'a> Dds<'a> {
         self.face_level(0, mip)
     }
 
-    /// The bytes of one mip of a cube's face `face`, or nothing when the file is shorter than it claims.
+    /// The bytes of one mip of a cube's face or an array's layer `face`, or nothing when the file is shorter than it claims.
     pub fn face_level(&self, face: u32, mip: u32) -> Result<&'a [u8], Refusal> {
         let range = self.header.face_range_of(face, mip)?;
         let wanted = range.end;
