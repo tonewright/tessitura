@@ -28,8 +28,8 @@ file format, a GPU's rules or a plain loop. If it needs an opinion about what a 
 2. **Work flows in bands.** A band is a few rows of blocks, small enough to stay in a core's cache. `reduced` decodes and
    folds a band at a time and never holds the whole level. *Beat: decoding whole, then folding.*
 3. **A kernel has a plain twin, which is the truth.** The fast one is chosen by what the processor has when it runs, and
-   a test holds the two equal in every BC7 mode. A machine with neither AVX2 nor a kernel of its own runs the plain one.
-   The kernel uses no `pdep`, which AMD's processors before Zen 3 run very slowly. No setting picks a kernel.
+   a test holds the two equal: in every mode, for every pair of ends of a block of one or two channels, and for every
+   half float. A machine with neither AVX2 nor a kernel of its own runs the plain one. No kernel uses `pdep`, which AMD's processors before Zen 3 run very slowly. No setting picks a kernel.
 4. **The caller brings the threads.** Work goes to a `Runner`: `InTurn` runs it where it is called, `Pool` on the rayon
    pool the caller is in, and a program with threads of its own writes a third. The forms returning a new image, halving
    a level and encoding take the caller's rayon pool still.
@@ -37,8 +37,9 @@ file format, a GPU's rules or a plain loop. If it needs an opinion about what a 
    hang, and a DDS makes room only for what its bytes hold; `tools/spoilt` holds the readers to it. A PNG or a JPEG
    packs a flat picture into almost nothing, so one takes up to what 16,384 texels a side do: a caller with less room
    asks its shape first.
-6. **`unsafe` is in three files**: the AVX2 kernel, the call into it, and an image's allocation, which must not abort a
-   process short of memory. The kernel's test calls it as well.
+6. **`unsafe` is where the processor's own instructions need it**: loading and storing a register, in `avx2.rs`, the calls
+   into the kernels, in `bc7.rs`, `blocks.rs` and `floats.rs`, and an image's allocation, which must not abort a process
+   short of memory. The kernels are safe functions, and halving a level is plain loops, which a compiler makes as fast.
 7. **Encoding is Intel's code, and what is ours works above it**: only changed blocks encoded, a block met before reused,
    a channel held exact, BC1's clear texels. *Beat: an encoder of our own, for its upkeep; Overtone measured
    seven BC7 encoders on its users' textures, and Intel's gave the best alpha and the smallest worst error.*

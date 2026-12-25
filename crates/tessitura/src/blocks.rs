@@ -1,7 +1,13 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use crate::floats::unit_byte;
 use crate::Format;
+
+#[cfg(target_arch = "x86_64")]
+mod avx2;
+#[cfg(target_arch = "x86_64")]
+mod bc6h;
 
 /// One block's sixteen texels, row by row.
 pub type Texels = [[u8; 4]; 16];
@@ -36,9 +42,8 @@ pub(crate) fn band(format: Format, bytes: &[u8], width: usize, out: &mut [u8], p
         let lines = out.len().div_ceil(pitch);
         let straight = if lines == 4 { whole } else { 0 };
         let (inside, partial) = blocks.split_at(straight * size);
-        match format {
-            Format::Bc7 if straight > 0 => crate::bc7::row(inside, out, pitch),
-            _ => inside.chunks_exact(size).enumerate().for_each(|(at, block)| into(format, block, &mut out[at * 16..], pitch)),
+        if straight > 0 {
+            row(format, inside, out, pitch);
         }
         let mut texels = [0u8; 64];
         for (at, block) in (straight..).zip(partial.chunks_exact(size)) {
@@ -49,6 +54,37 @@ pub(crate) fn band(format: Format, bytes: &[u8], width: usize, out: &mut [u8], p
             }
         }
     }
+}
+
+// Whole blocks side by side, each as `into` decodes it.
+#[allow(unsafe_code)]
+fn row(format: Format, blocks: &[u8], out: &mut [u8], pitch: usize) {
+    if format == Format::Bc7 {
+        return crate::bc7::row(blocks, out, pitch);
+    }
+    #[cfg(target_arch = "x86_64")]
+    if crate::avx2::had() {
+        let (halves, wholes) = (blocks.as_chunks::<8>().0, blocks.as_chunks::<16>().0);
+        // SAFETY: the processor has AVX2 and F16C, which are all these calls ask for.
+        unsafe {
+            match format {
+                Format::Bc1 => return avx2::colour(halves, out, pitch),
+                Format::Bc2 => return avx2::colour_and_alpha::<false>(wholes, out, pitch),
+                Format::Bc3 => return avx2::colour_and_alpha::<true>(wholes, out, pitch),
+                Format::Bc4 => return avx2::red::<false>(halves, out, pitch),
+                Format::Bc4Snorm => return avx2::red::<true>(halves, out, pitch),
+                Format::Bc5 => return avx2::red_and_green::<false>(wholes, out, pitch),
+                Format::Bc5Snorm => return avx2::red_and_green::<true>(wholes, out, pitch),
+                Format::Bc6h => return bc6h::row(wholes, out, pitch),
+                _ => {}
+            }
+        }
+    }
+    plain(format, blocks, out, pitch);
+}
+
+fn plain(format: Format, blocks: &[u8], out: &mut [u8], pitch: usize) {
+    blocks.chunks_exact(format.unit().1).enumerate().for_each(|(at, block)| into(format, block, &mut out[at * 16..], pitch));
 }
 
 fn into(format: Format, block: &[u8], out: &mut [u8], pitch: usize) {
@@ -89,10 +125,6 @@ fn into(format: Format, block: &[u8], out: &mut [u8], pitch: usize) {
         }
         Format::Rgba8 | Format::Bgra8 | Format::Rgba16f | Format::Rgba16 | Format::Rg16 | Format::Rg16Snorm | Format::Rg8 | Format::Rg11b10f | Format::R8 | Format::R32Uint => {}
     }
-}
-
-pub(crate) fn unit_byte(v: f32) -> u8 {
-    (v.clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
 #[cfg(test)]

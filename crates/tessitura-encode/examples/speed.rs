@@ -92,12 +92,12 @@ fn main() {
         [Normal, Normal, Average, Average],
         [Majority; 4],
     ] {
-        let mut made = || {
+        let made = || {
             median(|| {
                 black_box(chain(picture.view(), &Rules { channels }, u32::MAX));
             }) * 1e3
         };
-        let levels = (one.install(&mut made), made());
+        let levels = (one.install(made), made());
         let straight = [&InTurn as &dyn Runner, &Pool].map(|runner| {
             median(|| {
                 black_box(reduced(Format::Rgba8, SIDE, SIDE, &picture.rgba, &Rules { channels }, 4, runner).expect("it folds"));

@@ -292,11 +292,11 @@ impl Format {
                 Self::Bgra8 => texels.zip(bytes.as_chunks::<4>().0).for_each(|(texel, p)| *texel = Self::Bgra8.texel(p)),
                 Self::Rg8 => texels.zip(bytes.as_chunks::<2>().0).for_each(|(texel, p)| *texel = Self::Rg8.texel(p)),
                 Self::R8 => texels.zip(bytes.as_chunks::<1>().0).for_each(|(texel, p)| *texel = Self::R8.texel(p)),
-                Self::Rgba16f => texels.zip(bytes.as_chunks::<8>().0).for_each(|(texel, p)| *texel = Self::Rgba16f.texel(p)),
+                Self::Rgba16f => crate::floats::halves(bytes.as_chunks::<8>().0, texels.into_slice()),
                 Self::Rgba16 => texels.zip(bytes.as_chunks::<8>().0).for_each(|(texel, p)| *texel = Self::Rgba16.texel(p)),
                 Self::Rg16 => texels.zip(bytes.as_chunks::<4>().0).for_each(|(texel, p)| *texel = Self::Rg16.texel(p)),
                 Self::Rg16Snorm => texels.zip(bytes.as_chunks::<4>().0).for_each(|(texel, p)| *texel = Self::Rg16Snorm.texel(p)),
-                Self::Rg11b10f => texels.zip(bytes.as_chunks::<4>().0).for_each(|(texel, p)| *texel = Self::Rg11b10f.texel(p)),
+                Self::Rg11b10f => crate::floats::packed(bytes.as_chunks::<4>().0, texels.into_slice()),
                 Self::R32Uint => texels.zip(bytes.as_chunks::<4>().0).for_each(|(texel, p)| *texel = Self::R32Uint.texel(p)),
                 _ => out[..width * 4].copy_from_slice(bytes),
             }
@@ -308,7 +308,7 @@ impl Format {
     /// eight; a block format's pixel as nothing.
     #[inline]
     pub fn texel(self, p: &[u8]) -> [u8; 4] {
-        let half = |at: usize| HALF_BYTES[usize::from(u16::from_le_bytes([p[at], p[at + 1]]))];
+        let half = |at: usize| crate::floats::byte(u16::from_le_bytes([p[at], p[at + 1]]));
         let wide = |at: usize| ((u32::from(u16::from_le_bytes([p[at], p[at + 1]])) * 255 + 32_767) / 65_535) as u8;
         let signed = |at: usize| ((i32::from(i16::from_le_bytes([p[at], p[at + 1]]).max(0)) * 255 + 16_383) / 32_767) as u8;
         match self {
@@ -321,12 +321,7 @@ impl Format {
             Self::Rgba16 => [wide(0), wide(2), wide(4), wide(6)],
             Self::Rg16 => [wide(0), wide(2), 0, 255],
             Self::Rg16Snorm => [signed(0), signed(2), 0, 255],
-            // An eleven- or ten-bit float is a half float's exponent and the top of its mantissa, with no sign.
-            Self::Rg11b10f => {
-                let packed = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
-                let small = |bits: u32, shift: u32| HALF_BYTES[(bits << shift) as usize];
-                [small(packed & 0x7ff, 4), small((packed >> 11) & 0x7ff, 4), small(packed >> 22, 5), 255]
-            }
+            Self::Rg11b10f => crate::floats::unpacked(u32::from_le_bytes([p[0], p[1], p[2], p[3]])),
             Self::Rgba8 => [p[0], p[1], p[2], p[3]],
             Self::R32Uint => [u32::from_le_bytes([p[0], p[1], p[2], p[3]]).min(255) as u8, 0, 0, 255],
             Self::Bc1 | Self::Bc2 | Self::Bc3 | Self::Bc4 | Self::Bc5 | Self::Bc4Snorm | Self::Bc5Snorm | Self::Bc6h | Self::Bc7 => [0; 4],
@@ -339,8 +334,6 @@ const BAND: u32 = 1 << 16;
 
 // Waking another thread costs more than a smaller level does to decode.
 const SHARED_FROM: usize = 1 << 20;
-
-static HALF_BYTES: std::sync::LazyLock<Box<[u8]>> = std::sync::LazyLock::new(|| (0..=u16::MAX).map(|bits| crate::blocks::unit_byte(dxgi_family::half(bits))).collect());
 
 #[cfg(test)]
 mod tests;

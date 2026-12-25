@@ -51,6 +51,54 @@ fn a_surface_is_its_blocks_texels_up_to_a_partial_last_block() {
 }
 
 #[test]
+fn a_run_of_blocks_side_by_side_is_each_blocks_own_texels_and_nothing_past_them() {
+    for (format, codes) in [
+        (Format::Bc1, vec![]),
+        (Format::Bc2, vec![]),
+        (Format::Bc3, vec![]),
+        (Format::Bc4, vec![]),
+        (Format::Bc5, vec![]),
+        (Format::Bc4Snorm, vec![]),
+        (Format::Bc5Snorm, vec![]),
+        (Format::Bc6h, (0..32).collect::<Vec<u8>>()),
+    ] {
+        let size = format.unit().1;
+        for across in [1, 7, 8, 61] {
+            let mut blocks = noise(size * across * 1024);
+            for (at, block) in blocks.chunks_exact_mut(size).enumerate().filter(|_| !codes.is_empty()) {
+                block[0] = block[0] & !31 | codes[at % codes.len()];
+            }
+            for (at, block) in blocks.chunks_exact_mut(size).enumerate().filter(|(at, _)| at % 5 == 0) {
+                block[..size / 2].fill(if at % 2 == 0 { 0 } else { 0xff });
+            }
+            for blocks in blocks.chunks_exact(size * across) {
+                let pitch = across * 16 + 12;
+                let [mut fast, mut plain] = [(); 2].map(|()| vec![0xAA; pitch * 4]);
+                super::row(format, blocks, &mut fast, pitch);
+                super::plain(format, blocks, &mut plain, pitch);
+                assert!(fast == plain, "{format:?}, {across} across");
+            }
+        }
+    }
+}
+
+#[test]
+fn every_pair_of_ends_is_mixed_as_the_plain_decoder_mixes_them() {
+    let indices = (0..16u64).fold(0, |bits, at| bits | (at % 8) << (3 * at));
+    let colours: Vec<u8> = (0..=u16::MAX).flat_map(|first| [first.to_le_bytes(), first.wrapping_mul(40_503).to_le_bytes(), [0xe4, 0x1b], [0xe4, 0x1b]].concat()).collect();
+    let reds: Vec<u8> = (0..=u16::MAX).flat_map(|ends| (u64::from(ends) | indices << 16).to_le_bytes()).collect();
+    let alphas: Vec<u8> = reds.as_chunks::<8>().0.iter().flat_map(|red| [*red, [0; 8]].concat()).collect();
+    for (format, blocks) in [(Format::Bc1, colours), (Format::Bc4, reds.clone()), (Format::Bc4Snorm, reds), (Format::Bc3, alphas)] {
+        for blocks in blocks.chunks(format.unit().1 * 256) {
+            let [mut fast, mut plain] = [(); 2].map(|()| vec![0; 256 * 64]);
+            super::row(format, blocks, &mut fast, 256 * 16);
+            super::plain(format, blocks, &mut plain, 256 * 16);
+            assert!(fast == plain, "{format:?}");
+        }
+    }
+}
+
+#[test]
 fn a_clear_unit_reads_as_colour_and_alpha_zero_in_every_format_with_alpha() {
     for (dxgi, format) in [(71, Format::Bc1), (74, Format::Bc2), (77, Format::Bc3), (98, Format::Bc7)] {
         let unit = clear_unit(dxgi).unwrap();

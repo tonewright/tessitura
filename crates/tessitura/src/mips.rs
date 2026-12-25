@@ -183,9 +183,7 @@ fn by_rows(rgba: &mut [u8], width: usize, work: impl Fn(usize, &mut [u8]) + Sync
     if rgba.is_empty() {
         return;
     }
-    // A new level's pages are mapped as they are first written, which threads in small bands wait on each other for.
-    let (runner, threads) = if rgba.len() / 4 < SHARED_FROM { (&InTurn as _, 1) } else { lent() };
-    let tall = (BAND / width).max((rgba.len() / 4 / width).div_ceil(4 * threads)).max(1);
+    let (runner, tall) = (if rgba.len() / 4 < SHARED_FROM { &InTurn } else { lent().0 }, (BAND / width).max(1));
     each(runner, rgba.chunks_mut(width * tall * 4).enumerate(), || (), |(), (band, rows)| {
         rows.chunks_mut(width * 4).enumerate().for_each(|(row, out)| work(band * tall + row, out));
     });

@@ -9,9 +9,12 @@
 //! `rayon` feature. What a texture is for, and which
 //! picture it is, are its caller's.
 
+#[cfg(target_arch = "x86_64")]
+mod avx2;
 mod bc7;
 mod blocks;
 mod dds;
+mod floats;
 mod format;
 pub mod image;
 pub mod light;
