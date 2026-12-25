@@ -148,6 +148,6 @@ fn no_source_names_a_game_or_the_studio_of_one() {
 #[test]
 fn every_crate_carries_the_licence_beside_its_manifest_for_the_programs_that_gather_notices() {
     let whole = std::fs::read(root().join("LICENSE")).unwrap();
-    let own = crates().unwrap().into_iter().map(|one| one.folder.join("LICENSE")).filter(|at| spelled(at).starts_with("crates/"));
+    let own = crates().unwrap().into_iter().map(|one| root().join(one.folder).join("LICENSE"));
     none(own.filter(|at| std::fs::read(at).ok().as_ref() != Some(&whole)).map(|at| format!("{} is not the licence", spelled(&at))).collect());
 }
