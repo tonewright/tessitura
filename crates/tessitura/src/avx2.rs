@@ -65,7 +65,14 @@ pub(crate) fn stored(to: &mut [u8; 16], texels: __m128i) {
 #[inline]
 #[target_feature(enable = "avx2,f16c")]
 pub(crate) fn bytes_of(halves: __m128i) -> __m256i {
+    rounded(_mm256_cvtph_ps(halves))
+}
+
+/// Eight floats as bytes, one to a lane of 32 bits: clamped to zero and one, and rounded.
+#[inline]
+#[target_feature(enable = "avx2")]
+pub(crate) fn rounded(floats: __m256) -> __m256i {
     // The order of the operands makes a value that is no number zero.
-    let clamped = _mm256_min_ps(_mm256_max_ps(_mm256_cvtph_ps(halves), _mm256_setzero_ps()), _mm256_set1_ps(1.0));
+    let clamped = _mm256_min_ps(_mm256_max_ps(floats, _mm256_setzero_ps()), _mm256_set1_ps(1.0));
     _mm256_cvttps_epi32(_mm256_add_ps(_mm256_mul_ps(clamped, _mm256_set1_ps(255.0)), _mm256_set1_ps(0.5)))
 }

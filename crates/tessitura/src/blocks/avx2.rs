@@ -3,7 +3,7 @@
 
 use std::arch::x86_64::*;
 
-use crate::avx2::{eight, lines, loaded, spread, stored};
+use crate::avx2::{eight, lines, loaded, rounded, spread, stored};
 
 const OPAQUE: i32 = 0xff << 24;
 
@@ -199,12 +199,17 @@ fn smooth<const SEVENTHS: i16, const FIFTHS: i16>(block: u64) -> __m128i {
 fn signed(block: u64) -> __m128i {
     let end = |byte: u8| (f32::from(byte as i8) / 127.0).max(-1.0);
     let (first, second) = (end(block as u8), end((block >> 8) as u8));
-    let mut values = [first, second, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0];
-    if first > second {
-        values[2..].iter_mut().zip([(6.0, 1.0), (5.0, 2.0), (4.0, 3.0), (3.0, 4.0), (2.0, 5.0), (1.0, 6.0)]).for_each(|(to, (a, b))| *to = (a * first + b * second) / 7.0);
+    let mixed = |of_first: __m256, of_second: __m256, parts: f32| {
+        let sum = _mm256_add_ps(_mm256_mul_ps(of_first, _mm256_set1_ps(first)), _mm256_mul_ps(of_second, _mm256_set1_ps(second)));
+        _mm256_div_ps(sum, _mm256_set1_ps(parts))
+    };
+    let between = if first > second {
+        mixed(_mm256_setr_ps(0.0, 0.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0), _mm256_setr_ps(0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0), 7.0)
     } else {
-        values[2..6].iter_mut().zip([(4.0, 1.0), (3.0, 2.0), (2.0, 3.0), (1.0, 4.0)]).for_each(|(to, (a, b))| *to = (a * first + b * second) / 5.0);
-    }
-    let bytes: [u8; 8] = std::array::from_fn(|at| (values[at].clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
-    _mm_shuffle_epi8(_mm_cvtsi64_si128(i64::from_le_bytes(bytes)), spread(block >> 16, 3))
+        _mm256_blend_ps::<0x80>(mixed(_mm256_setr_ps(0.0, 0.0, 4.0, 3.0, 2.0, 1.0, 0.0, 0.0), _mm256_setr_ps(0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 0.0, 0.0), 5.0), _mm256_set1_ps(1.0))
+    };
+    let values = _mm256_blend_ps::<3>(between, _mm256_setr_ps(first, second, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0));
+    let bytes = rounded(values);
+    let words = _mm_packus_epi32(_mm256_castsi256_si128(bytes), _mm256_extracti128_si256::<1>(bytes));
+    _mm_shuffle_epi8(_mm_packus_epi16(words, words), spread(block >> 16, 3))
 }
