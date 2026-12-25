@@ -4,7 +4,9 @@ version.workspace = true
 edition.workspace = true
 description = "Texels encoded into a texture's levels: whole, only the blocks that changed, or over the level they replace, and a small level built straight from a large one's stored blocks"
 license.workspace = true
+repository.workspace = true
 publish.workspace = true
+rust-version.workspace = true
 
 [lints]
 workspace = true

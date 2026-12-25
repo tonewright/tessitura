@@ -13,18 +13,26 @@ While working, run the narrow test: `cargo test --locked -p <crate> <words>`. Be
 ```
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace --all-features
-cargo test --locked --workspace
+cargo test --locked -p tessitura --no-default-features
 cargo doc --locked --workspace --all-features --no-deps
 ```
 
 - **A change of speed** is measured before and after ([BENCHMARKS](docs/BENCHMARKS.md)).
 - **A change of dependencies** also runs `cargo deny --locked check licenses advisories sources bans`.
 
-[The workflow](.github/workflows/check.yml) runs them all on Windows and Linux.
+[The workflow](.github/workflows/check.yml) runs them on Windows, on Linux with an x86 and an ARM processor, and once a
+week on a Mac, and checks that Rust 1.88 still builds the crates.
 
-The tests link [Metronome](https://github.com/tonewright/metronome), private for now, for the rules our repositories share
-and for the spoiling of files, so Git needs read access to it. CI reads it through the Tonewright Dependencies GitHub App,
-by the variable `DEPENDENCIES_APP_CLIENT_ID` and the secret `DEPENDENCIES_APP_PRIVATE_KEY`.
+One more check needs [Metronome](https://github.com/tonewright/metronome), which is private for now: the rules our
+repositories share, and every reader given files spoilt at random. It is a workspace of its own, so nothing above asks
+for it, and whoever takes your change runs it:
+
+```
+cargo test --locked --manifest-path tools/checks/Cargo.toml
+```
+
+CI reads Metronome through the Tonewright Dependencies GitHub App, by the variable `DEPENDENCIES_APP_CLIENT_ID` and the
+secret `DEPENDENCIES_APP_PRIVATE_KEY`.
 
 ## Fuzzing
 

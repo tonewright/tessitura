@@ -4,7 +4,9 @@ version.workspace = true
 edition.workspace = true
 description = "A texture's bytes read into texels and back: DDS files, PNG and JPEG, the formats a GPU samples, and the levels below an image"
 license.workspace = true
+repository.workspace = true
 publish.workspace = true
+rust-version.workspace = true
 
 [lints]
 workspace = true

@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! No reader panics on a file spoilt at random.
+
 use tessitura::image::png_of;
 use tessitura::{write_dds, Format, Image};
 

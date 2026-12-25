@@ -1,5 +1,5 @@
 [graph]
-targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
+targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-apple-darwin"]
 
 [licenses]
 allow = ["GPL-3.0-or-later", "MIT", "Apache-2.0", "Zlib", "Unicode-3.0"]
@@ -19,4 +19,3 @@ skip = [
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-allow-git = ["https://github.com/tonewright/metronome"]

@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! The rules of CLAUDE.md a machine can hold.
+
 use metronome::{House, Order};
 
 const CRATES: [&str; 3] = ["dxgi-family", "tessitura", "tessitura-encode"];

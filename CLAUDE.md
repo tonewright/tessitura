@@ -19,7 +19,7 @@ tool or a renderer; Overtone is its first user. It says what a texture holds, ne
 - **A kernel equals its plain twin**, held by a test over every mode, and is chosen by what the processor has.
 - **Every byte is checked.** A file is untrusted: a size is held against the bytes there are before it is used. A malformed
   file is refused with what is wrong; it never panics, hangs or takes a machine's memory. A reader added or changed joins
-  `tools/spoilt`, whose test spoils files at random and whose readers the fuzzer runs ([CONTRIBUTING](CONTRIBUTING.md)).
+  `tools/spoilt`, whose readers `tools/checks` gives files spoilt at random and the fuzzer runs ([CONTRIBUTING](CONTRIBUTING.md)).
 - **Never a guess.** A format not known is refused by name.
 - **No opinion on a picture**, and no game or mod in the code: what a texture is for is the caller's.
 - **No effects.** A library crate opens no file, writes nothing, reads no setting and logs nothing.
@@ -41,7 +41,7 @@ tool or a renderer; Overtone is its first user. It says what a texture holds, ne
 - **Never run `cargo fmt`.** The code is hand-formatted.
 - **Dependencies are few and named once**, in the root manifest. A new one says in its commit what it saves.
 
-`cargo test -p checks`, by [Metronome](https://github.com/tonewright/metronome)'s test and two of its own, holds the order,
+`cargo test --manifest-path tools/checks/Cargo.toml`, by [Metronome](https://github.com/tonewright/metronome)'s test and two of its own, holds the order,
 the sizes, where `unsafe` is, the licence header, names that say nothing, a machine's path, comments that point at another
 repository's records, and the docs' status, length, links and index. What is over a ceiling today is listed in
 `tools/checks/over.txt`, and that list only shrinks.
