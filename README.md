@@ -112,13 +112,13 @@ One thread, a 4096² picture into a buffer kept, in millions of texels a second.
 
 | Format | Tessitura | [`dds`](https://crates.io/crates/dds) 0.2.0 | [`bcdec_rs`](https://crates.io/crates/bcdec_rs) 0.2 |
 | :--- | ---: | ---: | ---: |
-| BC1 | **3,150** | 1,160 | 1,460 |
-| BC3 | **2,850** | 750 | 1,060 |
-| BC5 | **2,750** | 660 | – |
-| BC6H | **690** | 160 | – |
-| BC7 | **1,870** | 820 | 220 |
-| Half floats | **1,270** | 260 | – |
-| RGBA8, a plain copy | 2,330 | **3,230** | – |
+| BC1 | **2,310** | 900 | 1,010 |
+| BC3 | **2,090** | 620 | 780 |
+| BC5 | **2,290** | 480 | – |
+| BC6H | **460** | 99 | – |
+| BC7 | **1,720** | 760 | 210 |
+| Half floats | **1,280** | 240 | – |
+| RGBA8, a plain copy | 2,460 | **3,510** | – |
 
 The three agree on every texel of the formats above but `bcdec_rs` on BC3's alpha, which it cuts down where the others
 round. The fast paths need AVX2 and F16C, which x86 processors have had since about 2013; on any other, blocks are

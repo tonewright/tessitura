@@ -63,7 +63,7 @@ file format, a GPU's rules or a plain loop. If it needs an opinion about what a 
 
 - **`dds`** is the best rival: safe Rust, over 70 formats, ASTC among them, MIT or Apache-2.0. Its texels equal ours on
   every format but BC4, R8 and the signed ones, which it reads otherwise by choice: one channel as grey, and signed
-  values spread over the byte. It decodes blocks at a quarter to a half of our speed on one thread, and offers, as far
+  values spread over the byte. It decodes blocks at a fifth to a half of our speed on one thread, and offers, as far
   as seen, no rules by channel and no encoding of changed blocks alone. A program that needs its formats or its licence
   should take it.
 - **`ctt`** encodes only, by its own description.

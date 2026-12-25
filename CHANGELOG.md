@@ -29,6 +29,6 @@
 
 **Faster**, on one thread
 
-- BC1 to BC5 by 3 to 5 times, BC6H by 10, half floats by 5 and R11G11B10 by 7.
-- Halving a level, or a part of one, by 2 to 8 times, by its rule.
+- BC1 to BC5 by 2.5 to 4 times, BC6H by 9, half floats by 4 and R11G11B10 by 6.
+- Halving a level, or a part of one, by 1.6 to 6 times, by its rule.
 - On every core, a thumbnail of a file with no small level, by 5 to 8 times.

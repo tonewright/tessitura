@@ -11,49 +11,52 @@ Two programs print these, the median of nine runs each:
 
 ## 2026-12-25: every format, and every rule
 
-A made picture of 4096², on one desktop with an Intel processor, pinned to its fast cores at a high priority beside other
-work. Into a buffer kept, on one thread, in millions of texels a second; the median of five runs of the program, which
-moved by a fifth between them.
+A made picture of 4096², into a buffer kept, in millions of texels a second. One desktop with an Intel processor, the
+program pinned to its fast cores at a high priority beside other work. The library before its kernels, now, and two
+others took turns call by call in one program, so that all met the same clock. Each number is the median of 25 calls, and
+of three runs of the program; the clock moved by up to a half between the runs, and "times" is each run's own ratio.
 
-| Format | Tessitura | `dds` 0.2.0 | `bcdec_rs` 0.2 | Tessitura before its kernels |
-| :--- | ---: | ---: | ---: | ---: |
-| BC1 | **3,150** | 1,160 | 1,460 | 830 |
-| BC2 | **3,090** | 980 | 1,100 | 560 |
-| BC3 | **2,850** | 750 | 1,060 | 490 |
-| BC4 | **3,090** | 1,300 | – | 770 |
-| BC5 | **2,750** | 660 | – | 470 |
-| BC4 signed | **2,490** | 1,250 | – | 170 |
-| BC5 signed | **1,290** | 630 | – | 91 |
-| BC6H | **690** | 160 | – | 41 |
-| BC7 | **1,870** | 820 | 220 | 1,130 |
-| RGBA8, a copy | 2,330 | **3,230** | – | 1,870 |
-| BGRA8 | **1,800** | 1,230 | – | 1,290 |
-| RGBA half floats | **1,270** | 260 | – | 197 |
-| RGBA16 | 970 | 970 | – | 630 |
-| RG16 | **1,720** | 1,070 | – | 1,350 |
-| RG16 signed | **1,470** | 890 | – | 1,170 |
-| RG8 | **2,740** | 1,490 | – | 2,020 |
-| R11G11B10 | **1,850** | 300 | – | 196 |
-| R8 | **2,980** | 2,460 | – | 2,500 |
+| Format | One thread, before | Now | `dds` 0.2.0 | `bcdec_rs` 0.2 | Every core, before | Now |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| BC1 | 860 | **2,310** | 900 | 1,010 | 6,260 | 6,300 |
+| BC2 | 610 | **2,510** | 720 | 730 | 5,880 | 5,970 |
+| BC3 | 650 | **2,090** | 620 | 780 | 5,600 | 5,770 |
+| BC4 | 800 | **2,920** | 1,030 | – | 6,270 | 6,330 |
+| BC5 | 570 | **2,290** | 480 | – | 5,760 | 5,860 |
+| BC4 signed | – | **1,990** | 870 | – | – | 5,960 |
+| BC5 signed | – | **1,050** | 440 | – | – | 5,940 |
+| BC6H | 49 | **460** | 99 | – | 520 | 4,890 |
+| BC7 | 1,710 | **1,720** | 760 | 210 | 5,660 | 5,680 |
+| RGBA8, a copy | 2,470 | 2,460 | **3,510** | – | 7,480 | 7,560 |
+| BGRA8 | 1,840 | **1,890** | 1,330 | – | 5,160 | 5,140 |
+| RGBA half floats | 360 | **1,280** | 240 | – | 2,670 | 3,670 |
+| RGBA16 | 820 | **1,040** | 1,000 | – | 3,310 | 3,450 |
+| RG16 | 1,780 | **1,940** | 1,070 | – | 6,480 | 7,100 |
+| RG16 signed | 1,420 | **1,420** | 840 | – | 5,510 | 5,480 |
+| RG8 | 2,910 | **2,890** | 1,460 | – | 8,160 | 8,020 |
+| R11G11B10 | 230 | **1,490** | 220 | – | 2,780 | 6,480 |
+| R8 | 2,910 | **2,840** | 2,230 | – | 7,950 | 7,940 |
 
-The last column was taken at a slower clock: BC7, which did not change, reads 1,130 there and 1,870 here. Old and new
-builds by turns gave 3 to 5 times for BC1 to BC5, 10 for BC6H, 5 for half floats and 7 for R11G11B10. RGBA8 is copied
-a band at a time, which one long copy beats.
+- **Against before**, on one thread: BC1 to BC5 2.5 to 4.3 times, BC6H 9 to 10, half floats 3.3 to 4.3, R11G11B10 5.3 to
+  6.5. BC7 and the byte formats did not change. BC4 and BC5 signed were read as unsigned, so have no number before.
+- **Against the `dds` crate**: 2 to 4.7 times on every block format. RGBA8 is copied a band at a time, which its one
+  long copy beats.
+- **On every core** the formats wait on memory, and only BC6H, half floats and R11G11B10 gained.
 
 The texels equal the `dds` crate's in every format but BC4, R8 and the three signed ones, which it reads otherwise by
 choice: one channel as grey, and signed values spread over the byte.
 
-On every core the formats wait on memory: 5,700 to 6,500 for BC1 to BC5 and BC7, before and after, and BC6H went from
-495 to 4,300.
+The rules, in ms; on every core measured as above, on one thread by the speed example, old and new builds by turns:
 
-| Every level below 4096² by a rule | One thread before | One thread |
-| :--- | ---: | ---: |
-| Mean | 170 ms | **22 ms** |
-| Colour in linear light | 215 ms | **80 ms** |
-| Alpha with its colour | 230 ms | **115 ms** |
-| Coverage | 236 ms | **96 ms** |
-| Normals | 315 ms | **103 ms** |
-| The commonest value | 210 ms | **51 ms** |
+| Every level below 4096² by a rule | One thread, before | Now | Every core, before | Now |
+| :--- | ---: | ---: | ---: | ---: |
+| Mean | 110 | **17** | 13.7 | **6.7** |
+| Colour in linear light | 184 | **63** | 17.1 | **9.1** |
+| Alpha with its colour | 150 | **91** | 18.3 | **11.3** |
+| Coverage | 148 | **81** | 34.0 | **11.2** |
+| Cut | 179 | **75** | 24.9 | **16.5** |
+| Normals | 233 | **79** | 22.1 | **11.3** |
+| The commonest value | 138 | **38** | 17.0 | **8.0** |
 
 Blocks of random bytes, which hold every mode, take longer than a picture's:
 
@@ -63,8 +66,8 @@ Blocks of random bytes, which hold every mode, take longer than a picture's:
 | BC7 | 25 ms | **5 ms** |
 | BC6H | 44 ms | **7 ms** |
 
-**Not measured**: an AMD or an ARM processor, and a second machine. On ARM every plain decoder runs, near the
-`bcdec_rs` column and the last one.
+**Not measured**: an AMD or an ARM processor, and a second machine. On ARM the plain decoders run, which
+are `bcdec_rs`'s for blocks.
 
 ## 2026-12-24: BC7, and a small level
 
