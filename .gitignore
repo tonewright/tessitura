@@ -2,6 +2,7 @@
 /target/
 /tools/checks/target/
 /tools/fuzz/target/
+/tools/rivals/target/
 /tools/fuzz/corpus/
 /tools/fuzz/artifacts/
 /local/

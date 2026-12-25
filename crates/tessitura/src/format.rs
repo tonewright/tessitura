@@ -315,7 +315,7 @@ impl Format {
     #[inline]
     pub fn texel(self, p: &[u8]) -> [u8; 4] {
         let half = |at: usize| crate::floats::byte(u16::from_le_bytes([p[at], p[at + 1]]));
-        let wide = |at: usize| ((u32::from(u16::from_le_bytes([p[at], p[at + 1]])) * 255 + 32_767) / 65_535) as u8;
+        let wide = |at: usize| ((u32::from(u16::from_le_bytes([p[at], p[at + 1]])) * 255 + 32_895) >> 16) as u8;
         let signed = |at: usize| ((i32::from(i16::from_le_bytes([p[at], p[at + 1]]).max(0)) * 255 + 16_383) / 32_767) as u8;
         match self {
             // The byte in red, zero in green and blue, one in alpha. Replicating it across the three would be a

@@ -1,8 +1,9 @@
 [workspace]
 resolver = "2"
 members = ["crates/*", "tools/*"]
-# The first is built by a nightly alone, with a sanitizer; the second links Metronome, which is private.
-exclude = ["tools/fuzz", "tools/checks"]
+# The first is built by a nightly alone, with a sanitizer; the second links Metronome, which is private; the third links
+# the crates it times Tessitura beside.
+exclude = ["tools/fuzz", "tools/checks", "tools/rivals"]
 
 [workspace.package]
 version = "0.1.0"

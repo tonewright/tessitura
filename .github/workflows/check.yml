@@ -44,6 +44,18 @@ jobs:
       - run: rustup toolchain install 1.88.0 --profile minimal
       - run: cargo +1.88.0 check --locked --workspace --all-features
 
+  # The programs with a lock of their own that need nothing private.
+  tools:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: cargo clippy --locked --manifest-path tools/rivals/Cargo.toml -- -D warnings
+      - run: cargo check --locked --manifest-path tools/fuzz/Cargo.toml
+
   dependencies:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

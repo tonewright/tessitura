@@ -1,0 +1,23 @@
+[package]
+name = "rivals"
+version = "0.0.0"
+edition = "2021"
+description = "Tessitura's decoders timed beside other crates', and their texels compared"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[dependencies]
+bcdec_rs = "0.2"
+dds = "=0.2.0"
+tessitura = { path = "../../crates/tessitura" }
+tessitura-encode = { path = "../../crates/tessitura-encode" }
+
+[[bin]]
+name = "rivals"
+path = "main.rs"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
