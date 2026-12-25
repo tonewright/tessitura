@@ -4,7 +4,7 @@
 //! Each reader of Tessitura as a function over any bytes. None may panic, hang or take memory its bytes do not earn.
 
 use tessitura::image::{image_of, kind_in, shape_of};
-use tessitura::mips::{glance, picture_rules, small};
+use tessitura::mips::{glance, picture_rules, reduced, small};
 use tessitura::{decode, Dds, Format, InTurn, ViewMut};
 
 /// A JPEG of eight texels a side, as this holds no encoder of one.
@@ -29,7 +29,7 @@ pub fn dds(bytes: &[u8]) {
         let _ = glance(&header, side, |range| bytes.get(range).map(<[u8]>::to_vec));
     }
     if let Ok(top) = file.level(0) {
-        let _ = tessitura_encode::reduced(header.format, header.width, header.height, top, &picture_rules(header.is_srgb()), 3, &InTurn);
+        let _ = reduced(header.format, header.width, header.height, top, &picture_rules(header.is_srgb()), 3, &InTurn);
     }
 }
 

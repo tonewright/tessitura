@@ -248,6 +248,10 @@ pub enum Refusal {
         found: usize,
     },
 
+    /// The caller's `fetch` gave no bytes for a range it was asked for.
+    #[error("bytes {} to {} of the file were not given", .0.start, .0.end)]
+    Unfetched(std::ops::Range<usize>),
+
     /// The buffer to decode into is too small, or its pitch less than a row.
     #[error("the texels take {wanted} bytes and the buffer given holds {found}")]
     Room {

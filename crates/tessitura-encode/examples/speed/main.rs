@@ -6,9 +6,8 @@
 
 use std::hint::black_box;
 
-use tessitura::mips::{chain, picture_rules, Rule, Rules};
+use tessitura::mips::{chain, picture_rules, reduced, Rule, Rules};
 use tessitura::{Dds, Format, InTurn, Pool, Runner, ViewMut};
-use tessitura_encode::reduced;
 
 mod picture;
 use picture::{median, picture, stored, SIDE};

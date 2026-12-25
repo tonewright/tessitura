@@ -23,11 +23,9 @@ mod exact;
 mod keep;
 mod memo;
 mod over;
-mod reduce;
 
 pub use blocks::{encode, encode_region, encode_regions, encode_with, Encoded, Memo, Quality, Target};
 pub use over::encode_over;
-pub use reduce::reduced;
 
 use tessitura::Format;
 

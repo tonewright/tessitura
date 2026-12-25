@@ -2,14 +2,14 @@
 
 **Status:** partly built, 2026-12-25. Early: it does its work in one program, and its interface will still change.
 
-Reads, decodes, folds and encodes the textures games use, quickly and exactly: DDS files, BC1 to BC7, and the plain
+Reads, decodes, shrinks and encodes the textures games use, quickly and exactly: DDS files, BC1 to BC7, and the plain
 formats beside them. In Rust, for tools and renderers that go through textures by the thousand.
 
-- **Fast.** Two to four times the speed of the `dds` crate on every block format, and a 4096² BC7 texture folded to a
-  256² thumbnail in 3 ms on every core and 23 on one ([BENCHMARKS](docs/BENCHMARKS.md)).
+- **Fast.** Two to four times the speed of the `dds` crate on every block format, and a 4096² BC7 texture made a
+  256² thumbnail in 3 to 5 ms on every core and 23 on one ([BENCHMARKS](docs/BENCHMARKS.md)).
 - **Exact.** A block decodes to the texels a GPU's rules give, the same on every processor, with or without its fast path.
-- **Safe with any file.** A broken or hostile file is refused with the reason. Every reader is tested on files spoilt at
-  random, and has a fuzz target.
+- **Safe with any file.** A broken or hostile file is refused with the reason. Every reader has a
+  [fuzz target](CONTRIBUTING.md#fuzzing), and is tested on files spoilt at random.
 - **Out of your way.** It opens no file and keeps no state. You give it bytes and, where speed matters, the buffer and the
   threads; the short forms make an image and use rayon's pool.
 
@@ -21,7 +21,8 @@ tessitura = { git = "https://github.com/tonewright/tessitura" }
 tessitura-encode = { git = "https://github.com/tonewright/tessitura" } # only to write compressed textures
 ```
 
-It needs Rust 1.88. Leave out rayon with `default-features = false` on `tessitura`.
+It needs Rust 1.88. To read textures without rayon, take `tessitura` with `default-features = false`; `tessitura-encode`
+needs rayon.
 
 **Decode a file's top level:**
 
@@ -50,6 +51,17 @@ fn each(files: &[Vec<u8>], mut seen: impl FnMut(u32, u32, &[u8])) -> Result<(), 
         seen(width, height, &texels);
     }
     Ok(())
+}
+```
+
+**Make a thumbnail.** It takes the smallest level that is large enough, and where the file has none, makes one from the
+top without ever holding the whole of it:
+
+```rust
+use tessitura::{mips::small, Image, Refusal};
+
+fn thumbnail(file: &[u8]) -> Result<Image, Refusal> {
+    small(file, 256) // at least 256 texels on the shorter side, and under 512
 }
 ```
 
@@ -117,8 +129,8 @@ machine and files.
 
 | Crate | Holds |
 | :--- | :--- |
-| [`tessitura`](crates/tessitura) | formats, DDS, PNG and JPEG, decoding, mip levels, sampling |
-| [`tessitura-encode`](crates/tessitura-encode) | encoding a level or only the blocks that changed, by Intel's ISPC encoder, and a small level straight from a large one's blocks |
+| [`tessitura`](crates/tessitura) | formats, DDS, PNG and JPEG, decoding, mip levels and thumbnails, sampling |
+| [`tessitura-encode`](crates/tessitura-encode) | encoding a level, or only the blocks that changed, by Intel's ISPC encoder |
 | [`dxgi-family`](crates/dxgi-family) | DXGI's formats by name, family and colour space, with no dependency |
 
 ## More

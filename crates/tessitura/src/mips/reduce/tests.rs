@@ -1,11 +1,9 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use tessitura::mips::{chain, Rule};
-use tessitura::{Format, Image, InTurn, Pool};
-
 use super::*;
-use crate::{encode, Quality, Target};
+use crate::mips::{chain, Rule};
+use crate::runner::lent;
 
 fn quilt(side: u32) -> Image {
     let rgba = (0..side * side).flat_map(|i| [(i % 251) as u8, (i * 7 % 253) as u8, (i / side) as u8 * 3, 255]).collect();
@@ -28,19 +26,23 @@ fn a_level_built_straight_from_the_top_is_the_chains_within_rounding_an_odd_tail
 }
 
 #[test]
-fn blocks_are_decoded_where_they_lie_and_a_category_keeps_a_value_it_holds() {
-    let mut top = Image { width: 8, height: 4, rgba: [40, 0, 0, 255].repeat(32) };
-    for x in 4..8 {
-        for y in 0..4 {
-            top.rgba[(y * 8 + x) * 4] = 200;
-        }
-    }
-    let level = encode(&top, Target { format: Format::Bc7, quality: Quality::Basic, opaque: true, exact: [true, false, false, false], punched: false, coarse: false }).unwrap().level;
+fn a_category_keeps_a_value_it_holds_and_a_level_cut_short_or_of_no_size_is_refused() {
+    let top: Vec<u8> = (0..32).flat_map(|at| [if at % 8 < 4 { 40 } else { 200 }, 0, 0, 255]).collect();
     let rules = Rules { channels: [Rule::Majority, Rule::Average, Rule::Average, Rule::Average] };
-    let halved = reduced(Format::Bc7, 8, 4, &level, &rules, 2, &InTurn).unwrap();
-    assert_eq!((halved.width, halved.height), (2, 1));
-    assert_eq!((halved.rgba[0], halved.rgba[4]), (40, 200));
-    assert!(reduced(Format::Bc7, 8, 4, &level[..8], &rules, 1, &InTurn).is_err());
+    let halved = reduced(Format::Rgba8, 8, 4, &top, &rules, 2, &InTurn).unwrap();
+    assert_eq!((halved.width, halved.height, halved.rgba[0], halved.rgba[4]), (2, 1, 40, 200));
+    assert_eq!(reduced(Format::Bc7, 8, 4, &top[..8], &rules, 1, &InTurn), Err(Refusal::Truncated { wanted: 32, found: 8 }));
+    assert_eq!(reduced(Format::Bc7, 0, 4, &top, &rules, 1, &InTurn), Err(Refusal::Empty));
+}
+
+#[test]
+fn the_top_itself_is_its_texels_each_folded_alone() {
+    let top = crate::tests::noise(9 * 7 * 4);
+    for channels in [[Rule::Linear, Rule::Average, Rule::Majority, Rule::Opacity], [Rule::Normal, Rule::Normal, Rule::Average, Rule::Cut]] {
+        let (rules, texels) = (Rules { channels }, top.as_chunks::<4>().0);
+        let alone: Vec<u8> = texels.iter().flat_map(|texel| Fold::new(&rules).texel(&[*texel])).collect();
+        assert_eq!(reduced(Format::Rgba8, 9, 7, &top, &rules, 0, &InTurn).unwrap().rgba, alone, "{channels:?}");
+    }
 }
 
 #[test]
@@ -52,7 +54,7 @@ fn a_level_reduced_from_stored_blocks_reads_them_as_the_decode_does_whoever_runs
             let decoded = format.decode(&top, width, height).unwrap();
             for level in 0..5 {
                 let from_texels = reduced(Format::Rgba8, width, height, &decoded.rgba, &rules, level, &InTurn).unwrap();
-                for runner in [&InTurn as &dyn Runner, &Pool] {
+                for runner in [&InTurn as &dyn Runner, lent().0] {
                     assert_eq!(reduced(format, width, height, &top, &rules, level, runner).unwrap(), from_texels, "{format:?} {width}x{height} level {level}");
                 }
             }

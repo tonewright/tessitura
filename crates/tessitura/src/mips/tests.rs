@@ -186,6 +186,11 @@ fn a_level_is_every_square_above_it_folded_by_each_rule() {
                 let (texels, count) = footprint(above.view(), at % level.width as usize, at / level.width as usize);
                 assert_eq!(got, fold.texel(&texels[..count]), "{channels:?} {width}x{height} at {at}");
             }
+            if !channels.contains(&Rule::Coverage(1)) && level.width > 2 && level.height > 2 {
+                let rect = Rect { x: 1, y: 1, width: level.width - 1, height: level.height - 1 };
+                let part: Vec<u8> = level.rgba.chunks_exact(level.width as usize * 4).skip(1).flat_map(|row| row[4..].to_vec()).collect();
+                assert_eq!(halved(above.view(), &rules(channels), rect).rgba, part, "{channels:?} {width}x{height}");
+            }
         }
     }
 }
@@ -200,7 +205,7 @@ fn a_row_folds_each_texel_by_every_rule_as_the_samples_under_it_do_the_last_from
         [Rule::Normal, Rule::Normal, Rule::Average, Rule::Majority],
     ] {
         let fold = Fold::new(&rules(channels));
-        for (width, tall, side) in [(19, 6, 1), (19, 6, 4), (19, 6, 32), (512, 512, 512)] {
+        for (width, tall, side) in [(18, 2, 2), (19, 2, 2), (19, 3, 2), (19, 6, 1), (19, 6, 4), (19, 6, 32), (512, 512, 512)] {
             let wide = (width / side).max(1);
             let mut out = vec![0; wide * 4];
             fold.row(&above[..width * tall * 4], width, side, &mut out);
@@ -211,4 +216,13 @@ fn a_row_folds_each_texel_by_every_rule_as_the_samples_under_it_do_the_last_from
             }
         }
     }
+}
+
+#[test]
+fn a_row_of_fewer_texels_than_its_squares_folds_all_that_is_left_into_the_last() {
+    let above = crate::tests::noise(10 * 2 * 4);
+    let (fold, mut out) = (Fold::new(&rules([Rule::Average, Rule::Linear, Rule::Average, Rule::Average])), [0; 4 * 4]);
+    fold.row(&above, 10, 2, &mut out);
+    let left: Vec<[u8; 4]> = above.chunks_exact(40).flat_map(|line| line[6 * 4..].as_chunks::<4>().0.to_vec()).collect();
+    assert_eq!(out[12..], fold.texel(&left));
 }

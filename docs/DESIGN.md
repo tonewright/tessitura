@@ -34,7 +34,8 @@ file format, a GPU's rules or a plain loop. If it needs an opinion about what a 
 4. **The caller brings the threads.** Work goes to a `Runner`: `InTurn` runs it where it is called, `Pool` on the rayon
    pool the caller is in, and a program with threads of its own writes a third. The forms returning a new image and halving
    a level take the caller's rayon pool still, or run in turn where the `rayon` feature is left out; encoding needs it.
-5. **Wrong bytes are refused by name**, a picture's as a texture's, in the words of whichever decoder refused it. *Beat: a
+5. **Wrong bytes are refused by name**, a picture's as a texture's, in the words of whichever decoder refused it, and a
+   caller's `fetch` that gave none as well. *Beat: a
    bare `None`, which left a host to guess whether a file was broken or too large.* Sizes are checked once, before a kernel runs. No bytes panic or
    hang, and a DDS makes room only for what its bytes hold; `tools/spoilt` holds the readers to it. A PNG or a JPEG
    packs a flat picture into almost nothing, so one takes up to what 16,384 texels a side do: a caller with less room

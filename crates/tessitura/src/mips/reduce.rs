@@ -1,23 +1,24 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use tessitura::mips::{Fold, Rules};
-use tessitura::runner::each;
-use tessitura::{Format, Image, InTurn, Runner, ViewMut};
-
-use crate::Refusal;
+use super::{Fold, Rules};
+use crate::runner::each;
+use crate::{Format, Image, InTurn, Refusal, Runner, ViewMut};
 
 // Fewer texels fold sooner than another thread wakes.
 const BAND: usize = 1 << 12;
 
 /// Level `level` of a chain built straight from a top level's stored bytes: each texel the rules applied to the square
-/// of top texels under it, a `Cut` channel left as its share for `mips::finished`. The top is decoded a band at a time on
-/// `runner`'s threads and never whole, a band being the rows one row of the level folds, or a few rows of a small one. For a file with
-/// no lower levels; not a level of `chain`, which builds each level from the one above.
+/// of top texels under it, a `Cut` channel left as its share for [`finished`](super::finished). The top is decoded a few
+/// rows at a time on `runner`'s threads and never whole. For a file with no lower levels: it is not the level of
+/// [`chain`](super::chain), which rounds each level before the next.
 pub fn reduced(format: Format, width: u32, height: u32, top: &[u8], rules: &Rules, level: u32, runner: &dyn Runner) -> Result<Image, Refusal> {
     let wanted = format.bytes_for(width, height);
-    if top.len() < wanted || width == 0 || height == 0 {
-        return Err(Refusal::Level { wanted, found: top.len() });
+    if width == 0 || height == 0 {
+        return Err(Refusal::Empty);
+    }
+    if top.len() < wanted {
+        return Err(Refusal::Truncated { wanted, found: top.len() });
     }
     let (across, side) = (width as usize, 1usize << level.min(30));
     let (out_w, out_h) = ((across >> level.min(31)).max(1), (height as usize >> level.min(31)).max(1));
@@ -26,6 +27,11 @@ pub fn reduced(format: Format, width: u32, height: u32, top: &[u8], rules: &Rule
     let (row_height, row_bytes) = format.row_of(width);
     let fold = Fold::new(rules);
     let mut rgba = vec![0u8; out_w * out_h * 4];
+    // One texel folded alone is itself, but for a normal, which is made of length one.
+    if level == 0 && fold.normals.is_none() {
+        format.decode_into(top, ViewMut::of(width, height, &mut rgba), runner)?;
+        return Ok(Image { width, height, rgba });
+    }
     each(runner, rgba.chunks_mut(out_w * 4 * together).enumerate(), Vec::new, |texels: &mut Vec<u8>, (band, out)| {
         let from = band * together;
         let to = from + out.len() / (out_w * 4);

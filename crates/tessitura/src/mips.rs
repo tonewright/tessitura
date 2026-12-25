@@ -14,12 +14,16 @@
 //! assert_eq!(levels[0].rgba, [188, 188, 188, 255]); // half of the light, not half of the byte
 //! ```
 
+use std::ops::Range;
 use std::sync::Mutex;
 
 use crate::runner::{each, lent, InTurn};
-use crate::{light, Image, Rect, View};
+use crate::{light, Header, Image, Rect, Refusal, View};
 
+mod reduce;
 mod squares;
+
+pub use reduce::reduced;
 
 /// How one channel is carried to the level below.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -52,27 +56,42 @@ pub struct Rules {
     pub channels: [Rule; 4],
 }
 
-/// A DDS file as a small picture: its smallest level at least `side` texels on its shorter side, halved in the light
-/// its format stores where the file holds no smaller level; `None` for bytes that are not a DDS this reads.
-pub fn small(dds: &[u8], side: u32) -> Option<Image> {
-    small_read(&crate::Header::read(dds).ok()?, side, |range| dds.get(range))
+/// A DDS file as a small picture: its smallest level at least `side` texels on its shorter side, or, where the file holds
+/// no level under twice that, one [`reduced`] from it, colour in the light its format stores.
+pub fn small(dds: &[u8], side: u32) -> Result<Image, Refusal> {
+    small_read(&Header::read(dds)?, side, |range| dds.get(range))
 }
 
 /// [`small`] of a file whose header is read, its bytes through `fetch`, which is asked for the one level it decodes.
-pub fn small_read<B: AsRef<[u8]>>(header: &crate::Header, side: u32, fetch: impl FnOnce(std::ops::Range<usize>) -> Option<B>) -> Option<Image> {
-    let image = { let mip = header.smallest_at_least(side); crate::decode_level(header, mip, fetch(header.range_of(mip).ok()?)?.as_ref()).ok()? };
-    // A file with no mips decodes whole, however large.
-    Some(down_to(image, header.is_srgb(), side))
+pub fn small_read<B: AsRef<[u8]>>(header: &Header, side: u32, fetch: impl FnOnce(Range<usize>) -> Option<B>) -> Result<Image, Refusal> {
+    let mip = header.smallest_at_least(side);
+    let range = header.range_of(mip)?;
+    let bytes = fetch(range.clone()).ok_or(Refusal::Unfetched(range))?;
+    let (width, height) = header.size_of(mip);
+    let below = halvings(width, height, side).min(SUMMED);
+    if below == 0 {
+        return crate::decode_level(header, mip, bytes.as_ref());
+    }
+    let image = reduced(header.format, width, height, bytes.as_ref(), &picture_rules(header.is_srgb()), below, lent().0)?;
+    Ok(down_to(image, header.is_srgb(), side))
+}
+
+// The furthest level whose every texel, an odd side's last among them, is a sum of bytes an `f32` holds exactly.
+const SUMMED: u32 = 7;
+
+fn halvings(width: u32, height: u32, side: u32) -> u32 {
+    let (mut shorter, mut count) = (width.min(height), 0);
+    while shorter >= side.saturating_mul(2).max(2) {
+        shorter /= 2;
+        count += 1;
+    }
+    count
 }
 
 /// `image` halved until its shorter side is under twice `side`, colour in linear light where `srgb` and as stored
 /// otherwise, alpha as stored; as it is where it is already that small.
 pub fn down_to(image: Image, srgb: bool, side: u32) -> Image {
-    let (mut shorter, mut count) = (image.width.min(image.height), 1);
-    while shorter >= side.saturating_mul(2).max(2) {
-        shorter /= 2;
-        count += 1;
-    }
+    let count = halvings(image.width, image.height, side) + 1;
     chain(image.view(), &picture_rules(srgb), count).pop().unwrap_or(image)
 }
 
@@ -85,7 +104,7 @@ pub fn picture_rules(srgb: bool) -> Rules {
 /// A DDS file's look at [`small`]'s size, its byte ranges read through `fetch`: the smallest level at least `side`
 /// texels on its shorter side, or, where the file holds no level under twice that, block rows and columns spread evenly
 /// over the level, so a chainless 8192² one reads megabytes, not all of it. Coarser than [`small`].
-pub fn glance(header: &crate::Header, side: u32, mut fetch: impl FnMut(std::ops::Range<usize>) -> Option<Vec<u8>>) -> Option<Image> {
+pub fn glance(header: &Header, side: u32, mut fetch: impl FnMut(Range<usize>) -> Option<Vec<u8>>) -> Result<Image, Refusal> {
     let mip = header.smallest_at_least(side);
     let (width, height) = header.size_of(mip);
     let stride = (width.min(height) / side.max(1)).max(1);
@@ -93,14 +112,14 @@ pub fn glance(header: &crate::Header, side: u32, mut fetch: impl FnMut(std::ops:
         return small_read(header, side, fetch);
     }
     let (row_height, _) = header.format.row_of(width);
-    let across = header.sample_within(mip, 1, width / stride).ok()?.columns;
-    let sample = header.sample_within(mip, height.div_ceil(row_height.max(1)) / across.max(1), width / stride).ok()?;
+    let across = header.sample_within(mip, 1, width / stride)?.columns;
+    let sample = header.sample_within(mip, height.div_ceil(row_height.max(1)) / across.max(1), width / stride)?;
     // Grown as the bytes come: what a header claims is not room to make.
     let mut bytes = Vec::new();
     for range in &sample.ranges {
-        bytes.extend(fetch(range.clone())?);
+        bytes.extend(fetch(range.clone()).ok_or_else(|| Refusal::Unfetched(range.clone()))?);
     }
-    crate::decode_sample(header, &sample, &bytes).ok()
+    crate::decode_sample(header, &sample, &bytes)
 }
 
 /// The levels below `top`, each half the one above, until `count` levels in all, `top` counted; each [`finished`], a
@@ -135,14 +154,7 @@ pub fn chain(top: View, rules: &Rules, count: u32) -> Vec<Image> {
 /// The texels `rect` covers of the level below `above`, each folded from the texels of `above` it halves and
 /// [`finished`]; a coverage channel scaled so as many of them pass its test as of the texels they fold.
 pub fn halved(above: View, rules: &Rules, rect: Rect) -> Image {
-    let fold = Fold::new(rules);
-    let mut rgba = vec![0u8; rect.width as usize * rect.height as usize * 4];
-    by_rows(&mut rgba, rect.width as usize, |row, out| {
-        for column in 0..rect.width as usize {
-            let (texels, count) = footprint(above, rect.x as usize + column, rect.y as usize + row);
-            out[column * 4..column * 4 + 4].copy_from_slice(&fold.texel(&texels[..count]));
-        }
-    });
+    let rgba = folded(above, rules, rect);
     let mut made = Image { width: rect.width, height: rect.height, rgba };
     for (c, rule) in rules.channels.iter().enumerate() {
         if let Rule::Coverage(threshold) = rule {
@@ -167,22 +179,28 @@ fn share_folded(above: View, rect: Rect, c: usize, threshold: u8) -> f32 {
 
 fn halve(above: View, rules: &Rules) -> Image {
     let (width, height) = ((above.width / 2).max(1), (above.height / 2).max(1));
+    Image { width, height, rgba: folded(above, rules, Rect { x: 0, y: 0, width, height }) }
+}
+
+fn folded(above: View, rules: &Rules, rect: Rect) -> Vec<u8> {
+    let (first, width, side) = (rect.x as usize, rect.width as usize, above.width as usize);
     let fold = Fold::new(rules);
-    let mut rgba = vec![0u8; width as usize * height as usize * 4];
-    let side = above.width as usize;
-    by_rows(&mut rgba, width as usize, |y, row| {
-        let pair = above.height > 1 && (y + 1 < height as usize || above.height.is_multiple_of(2));
-        let top = &above.rgba[2 * y * side * 4..];
-        let under = if pair { &above.rgba[(2 * y + 1) * side * 4..] } else { top };
-        let row = row.as_chunks_mut::<4>().0;
-        let square = if pair { side / 2 - usize::from(side > 1 && !side.is_multiple_of(2)) } else { 0 };
-        fold.squares(&top[..square * 8], &under[..square * 8], &mut row[..square]);
-        for (x, out) in row.iter_mut().enumerate().skip(square) {
-            let (texels, count) = footprint(above, x, y);
-            *out = fold.folded(&texels[..count]);
+    let mut rgba = vec![0u8; width * rect.height as usize * 4];
+    // How many texels of a side fold two by two, rather than an odd side's last three or a side of one.
+    let paired = |side: usize| if side > 1 && !side.is_multiple_of(2) { side / 2 - 1 } else { side / 2 };
+    by_rows(&mut rgba, width, |row, out| {
+        let (y, out) = (rect.y as usize + row, out.as_chunks_mut::<4>().0);
+        let square = if y < paired(above.height as usize) { paired(side).saturating_sub(first).min(width) } else { 0 };
+        if square > 0 {
+            let line = |y: usize| &above.rgba[(y * side + 2 * first) * 4..][..square * 8];
+            fold.squares(line(2 * y), line(2 * y + 1), &mut out[..square]);
+        }
+        for (x, out) in out.iter_mut().enumerate().skip(square) {
+            let (texels, count) = footprint(above, first + x, y);
+            *out = fold.texel(&texels[..count]);
         }
     });
-    Image { width, height, rgba }
+    rgba
 }
 
 // Waking rayon's pool costs about 200 µs once it idles, and a texel folds in 4 to 20 ns: a small level is made on the
@@ -267,6 +285,16 @@ impl Fold {
         let last = out.len() - 1;
         let lines = || above.chunks_exact(width * 4).map(|line| line.as_chunks::<4>().0);
         let across = |x: usize| x * side..if x == last { width } else { (x + 1) * side };
+        if side == 2 && lines().len() == 2 && out.len() == width / 2 {
+            let whole = if width.is_multiple_of(2) { out.len() } else { last };
+            let (top, under) = above.split_at(width * 4);
+            self.squares(&top[..whole * 8], &under[..whole * 8], &mut out[..whole]);
+            if whole == last {
+                let samples: Vec<[u8; 4]> = lines().flat_map(|line| line[across(last)].iter().copied()).collect();
+                out[last] = self.texel(&samples);
+            }
+            return;
+        }
         if self.normals.is_some() || self.rules.channels.contains(&Rule::Majority) || lines().len() * across(last).len().max(side) > EXACT {
             let mut samples = Vec::with_capacity(lines().len() * across(last).len().max(side.min(width)));
             for (x, texel) in out.iter_mut().enumerate() {

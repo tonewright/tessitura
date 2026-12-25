@@ -55,6 +55,14 @@ On every core the formats wait on memory: 5,700 to 6,500 for BC1 to BC5 and BC7,
 | Normals | 315 ms | **103 ms** |
 | The commonest value | 210 ms | **51 ms** |
 
+Blocks of random bytes, which hold every mode, take longer than a picture's:
+
+| A 256² thumbnail of a 4096² file with one level, every core | Before | Now |
+| :--- | ---: | ---: |
+| BC1 | 24 ms | **3 ms** |
+| BC7 | 25 ms | **5 ms** |
+| BC6H | 44 ms | **7 ms** |
+
 **Not measured**: an AMD or an ARM processor, and a second machine. On ARM every plain decoder runs, near the
 `bcdec_rs` column and the last one.
 
