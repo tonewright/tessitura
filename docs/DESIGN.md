@@ -29,11 +29,13 @@ file format, a GPU's rules or a plain loop. If it needs an opinion about what a 
    folds a band at a time and never holds the whole level. *Beat: decoding whole, then folding.*
 3. **A kernel has a plain twin, which is the truth.** The fast one is chosen by what the processor has when it runs, and
    a test holds the two equal: in every mode, for every pair of ends of a block of one or two channels, and for every
-   half float. A machine with neither AVX2 nor a kernel of its own runs the plain one. No kernel uses `pdep`, which AMD's processors before Zen 3 run very slowly. No setting picks a kernel.
+   half float. A machine with neither AVX2 nor a kernel of its own runs the plain one. No kernel uses `pdep`, which AMD's
+   processors before Zen 3 run very slowly. No setting picks a kernel.
 4. **The caller brings the threads.** Work goes to a `Runner`: `InTurn` runs it where it is called, `Pool` on the rayon
-   pool the caller is in, and a program with threads of its own writes a third. The forms returning a new image, halving
-   a level and encoding take the caller's rayon pool still.
-5. **Wrong bytes are refused by name.** Sizes are checked once, before a kernel runs. No bytes panic or
+   pool the caller is in, and a program with threads of its own writes a third. The forms returning a new image and halving
+   a level take the caller's rayon pool still, or run in turn where the `rayon` feature is left out; encoding needs it.
+5. **Wrong bytes are refused by name**, a picture's as a texture's, in the words of whichever decoder refused it. *Beat: a
+   bare `None`, which left a host to guess whether a file was broken or too large.* Sizes are checked once, before a kernel runs. No bytes panic or
    hang, and a DDS makes room only for what its bytes hold; `tools/spoilt` holds the readers to it. A PNG or a JPEG
    packs a flat picture into almost nothing, so one takes up to what 16,384 texels a side do: a caller with less room
    asks its shape first.
@@ -43,7 +45,9 @@ file format, a GPU's rules or a plain loop. If it needs an opinion about what a 
 7. **Encoding is Intel's code, and what is ours works above it**: only changed blocks encoded, a block met before reused,
    a channel held exact, BC1's clear texels. *Beat: an encoder of our own, for its upkeep; Overtone measured
    seven BC7 encoders on its users' textures, and Intel's gave the best alpha and the smallest worst error.*
-8. **Formats are a closed set, not a trait**: they are known, and a table can be read, listed and tested whole.
+8. **Formats are a closed set, not a trait**: they are known, and a table can be read, listed and tested whole. The set
+   grows, as the refusals and the rules do, so each of those enums is `non_exhaustive`: a program that matches on one
+   says what it does with the rest. *Beat: a new format breaking every program that lists them.*
 9. **DXGI's formats are a crate apart, using nothing**, for a program that reads their names and never a texel. Its `serde` feature, off unless asked for, writes and reads an element, a colour space and
    how textures are made, for a program that keeps them; a number no element has is refused. *Beat: a copy of the crate
    in the program that keeps them, which is what there was.*

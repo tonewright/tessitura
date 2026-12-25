@@ -47,7 +47,7 @@ pub fn levels(bytes: &[u8]) {
 pub fn picture(bytes: &[u8]) {
     let Some(kind) = kind_in(bytes) else { return };
     // A fuzzer reaches a decoder's faults with small pictures as well as with ones of gigabytes.
-    if shape_of(kind, bytes).is_some_and(|shape| u64::from(shape.width) * u64::from(shape.height) <= 1 << 20) {
+    if shape_of(kind, bytes).is_ok_and(|shape| u64::from(shape.width) * u64::from(shape.height) <= 1 << 20) {
         let _ = image_of(kind, bytes);
     }
 }

@@ -4,6 +4,19 @@
 //! Textures encoded: a level block-compressed whole, only where it changed or over the one it replaces, and a level below one built straight from
 //! its stored blocks by `tessitura::mips`' rules. Handed pixels, returns bytes; `tessitura::write_dds` wraps them
 //! in a file.
+//!
+//! ```
+//! use tessitura::{write_dds, Format, Image};
+//! use tessitura_encode::{encode, Quality, Target};
+//!
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! let image = Image { width: 8, height: 8, rgba: [90, 140, 30, 255].repeat(64) };
+//! let encoded = encode(&image, Target::for_image(Format::Bc7, Quality::Basic, &image))?;
+//! let file = write_dds(Format::Bc7.dxgi(true), image.width, image.height, &[&encoded.level])?;
+//! # assert_eq!(file.len(), 148 + 64);
+//! # Ok(())
+//! # }
+//! ```
 
 mod blocks;
 mod exact;
@@ -21,7 +34,7 @@ use tessitura::Format;
 /// Whether a level of `format` is encoded here: every format read but BC2, BC6H, signed values, small floats, sixteen bits
 /// a channel and an index map.
 pub fn encodes(format: Format) -> bool {
-    !matches!(format, Format::Bc2 | Format::Bc4Snorm | Format::Bc5Snorm | Format::Bc6h | Format::Rgba16f | Format::Rgba16 | Format::Rg16 | Format::Rg16Snorm | Format::Rg11b10f | Format::R32Uint)
+    matches!(format, Format::Bc1 | Format::Bc3 | Format::Bc4 | Format::Bc5 | Format::Bc7 | Format::Rgba8 | Format::Bgra8 | Format::Rg8 | Format::R8)
 }
 
 /// Whether a level of `format` is encoded here for a [`Target`] that is `coarse`: those [`encodes`] holds, and the formats
@@ -32,19 +45,35 @@ pub fn encodes_coarsely(format: Format) -> bool {
 
 /// Why a level was not encoded.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum Refusal {
+    /// The format is read but not written here.
     #[error("{0:?} is not a format this encodes")]
     Format(Format),
 
+    /// The image's bytes are not its width by its height, or it has no size.
     #[error("the image is {found} bytes and its size needs {wanted}")]
-    Image { wanted: usize, found: usize },
+    Image {
+        /// How many bytes its size takes.
+        wanted: usize,
+        /// How many there are.
+        found: usize,
+    },
 
+    /// The level's bytes are not the image's size in the format.
     #[error("the level is {found} bytes and the image needs {wanted}")]
-    Level { wanted: usize, found: usize },
+    Level {
+        /// How many bytes the image takes in the format.
+        wanted: usize,
+        /// How many there are.
+        found: usize,
+    },
 
+    /// A rectangle lies past the image's edge.
     #[error("the region reaches past the image")]
     Region,
 
+    /// BC1 holds no alpha but, where the target is punched, 0 and 255.
     #[error("BC1 would drop the image's alpha")]
     Alpha,
 }

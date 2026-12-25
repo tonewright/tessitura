@@ -14,15 +14,20 @@ use crate::Refusal;
 /// most work, `Slow` for a file kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Quality {
+    /// The fastest there is.
     Draft,
+    /// Near the best, at a fair price.
     Basic,
+    /// The best, many times slower.
     Slow,
 }
 
 /// What a level is encoded into.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Target {
+    /// The format its blocks or texels are stored in.
     pub format: Format,
+    /// How hard BC7's encoder searches; no other format's reads it.
     pub quality: Quality,
     /// Every texel's alpha is 255, so BC7 may spend its bits on colour alone.
     pub opaque: bool,
@@ -68,7 +73,9 @@ impl Memo {
 /// A level's bytes, and how many of its blocks could not give back an exact channel exactly.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Encoded {
+    /// The level as a file stores it.
     pub level: Vec<u8>,
+    /// How many of its blocks drifted in a channel asked to be exact.
     pub inexact: usize,
 }
 

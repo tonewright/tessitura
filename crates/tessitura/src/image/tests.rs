@@ -93,22 +93,25 @@ fn an_image_is_read_up_to_the_largest_side_a_texture_has_and_not_past_it() {
         let image = crate::Image { width, height, rgba: vec![0; width as usize * height as usize * 4] };
         shape_of(Kind::Png, &png_of(&image).unwrap()).map(|shape| (shape.width, shape.height))
     };
-    assert_eq!((side(16384, 1), side(1, 16384)), (Some((16384, 1)), Some((1, 16384))));
-    assert_eq!((side(16385, 1), side(1, 16385)), (None, None));
+    assert_eq!((side(16384, 1), side(1, 16384)), (Ok((16384, 1)), Ok((1, 16384))));
+    assert_eq!((side(16385, 1), side(1, 16385)), (Err(Refusal::Side(16385)), Err(Refusal::Side(16385))));
 }
 
 #[test]
-fn a_buffer_memory_cannot_hold_is_none_and_any_other_is_zeroes() {
-    assert_eq!((zeroed(0), zeroed(3)), (Some(Vec::new()), Some(vec![0; 3])));
-    assert_eq!((zeroed(usize::MAX), zeroed(isize::MAX as usize)), (None, None));
+fn a_buffer_memory_cannot_hold_is_refused_and_any_other_is_zeroes() {
+    assert_eq!((zeroed(0), zeroed(3)), (Ok(Vec::new()), Ok(vec![0; 3])));
+    assert_eq!((zeroed(usize::MAX), zeroed(isize::MAX as usize)), (Err(Refusal::Memory(usize::MAX)), Err(Refusal::Memory(isize::MAX as usize))));
 }
 
 #[test]
 fn bytes_that_are_not_an_image_are_refused_rather_than_guessed_at() {
-    assert!(shape_of(Kind::Png, b"DDS \0\0\0\0").is_none());
-    assert!(shape_of(Kind::Jpeg, b"not a jpeg at all").is_none());
-    assert!(pixels_of(Kind::Png, &[]).is_none());
-    assert!(pixels_of(Kind::Jpeg, &[]).is_none());
+    let why = |refused: Refusal| refused.to_string();
+    assert!(why(shape_of(Kind::Png, b"DDS \0\0\0\0").unwrap_err()).starts_with("the PNG is not read: "));
+    assert!(why(shape_of(Kind::Jpeg, b"not a jpeg at all").unwrap_err()).starts_with("the JPEG is not read: "));
+    assert!(matches!(pixels_of(Kind::Png, &[]), Err(Refusal::Unread { kind: Kind::Png, .. })));
+    assert!(matches!(pixels_of(Kind::Jpeg, &[]), Err(Refusal::Unread { kind: Kind::Jpeg, .. })));
+    let short = crate::Image { width: 2, height: 2, rgba: vec![0; 15] };
+    assert!(matches!(png_of(&short), Err(Refusal::Unwritten(_))));
 }
 
 

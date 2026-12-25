@@ -6,7 +6,9 @@ use super::{Faces, Header};
 /// Where each level of a surface starts in the file it is read from, and how wide a row of it is.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Levels {
+    /// The byte each level starts at.
     pub offsets: Vec<u64>,
+    /// The bytes a row of each level's storage takes: a row of blocks, or of texels.
     pub pitches: Vec<u32>,
 }
 

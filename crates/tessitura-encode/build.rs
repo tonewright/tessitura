@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Links the C++ runtime that Intel's prebuilt kernels need.
+
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     // intel_tex_2 0.5 links its prebuilt ASTC encoder, a C++ archive, without the C++ runtime it needs: MSVC finds it on

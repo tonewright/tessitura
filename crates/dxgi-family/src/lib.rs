@@ -19,7 +19,9 @@ pub use names::{dxgi_named, format_name, format_number, format_tabled, NAMES};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Made {
+    /// As its family's typeless member, where the family has an sRGB one.
     Typeless,
+    /// In the format it is stored in.
     Stored,
 }
 
@@ -112,7 +114,9 @@ pub fn typed(dxgi: u32) -> u32 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ColourSpace {
+    /// Gamma-encoded, which a sampler makes linear as it reads.
     Srgb,
+    /// As stored.
     Linear,
 }
 

@@ -9,9 +9,13 @@ use dxgi_family::typed;
 
 /// A class of formats whose texels are stored alike, whatever their colour space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Format {
+    /// Four colours a block, or three and a clear one; half a byte a texel.
     Bc1,
+    /// BC1's four colours and an alpha of four bits a texel.
     Bc2,
+    /// BC1's four colours and an alpha mixed between two ends.
     Bc3,
     /// One channel. A mask, usually.
     Bc4,
@@ -23,9 +27,11 @@ pub enum Format {
     Bc5Snorm,
     /// Three channels of half floats, unsigned; it decodes clamped to zero and one.
     Bc6h,
+    /// Four channels, a block in whichever of eight modes suits it best: what colour is mostly kept in today.
     Bc7,
-    /// Straight bytes, in either channel order.
+    /// Four bytes a pixel, uncompressed: red, green, blue and alpha.
     Rgba8,
+    /// Four bytes a pixel, uncompressed: blue, green, red and alpha.
     Bgra8,
     /// Four channels of half floats, uncompressed; it decodes clamped to zero and one, and the GPU samples it as it is.
     Rgba16f,

@@ -3,6 +3,16 @@
 
 //! The levels below an image, each half the one above: sides halved and rounded down, an odd last row or column
 //! folded into the last, each channel carried down by its own rule.
+//!
+//! ```
+//! use tessitura::mips::{chain, Rule, Rules};
+//! use tessitura::Image;
+//!
+//! let top = Image { width: 2, height: 2, rgba: [[0, 0, 0, 255], [255, 255, 255, 255]].concat().repeat(2) };
+//! let colour = Rules { channels: [Rule::Linear, Rule::Linear, Rule::Linear, Rule::Opacity] };
+//! let levels = chain(top.view(), &colour, u32::MAX);
+//! assert_eq!(levels[0].rgba, [188, 188, 188, 255]); // half of the light, not half of the byte
+//! ```
 
 use std::sync::Mutex;
 
@@ -13,6 +23,7 @@ mod squares;
 
 /// How one channel is carried to the level below.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum Rule {
     /// Averaged as stored.
     Average,
@@ -37,6 +48,7 @@ pub enum Rule {
 /// The rules of an image's four channels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Rules {
+    /// Red's, green's, blue's and alpha's.
     pub channels: [Rule; 4],
 }
 

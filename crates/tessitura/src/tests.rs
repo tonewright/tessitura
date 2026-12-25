@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{Dds, Format, InTurn, Pool, Refusal, Runner, ViewMut};
+use crate::{runner, Dds, Format, InTurn, Refusal, Runner, ViewMut};
 
 #[test]
 fn a_dds_that_is_not_one_refuses_before_anything_is_decoded() {
@@ -34,7 +34,7 @@ fn a_surface_decoded_in_bands_is_its_rows_of_blocks_whoever_runs_them_and_leaves
                 texels
             });
             let rows: Vec<u8> = rows.collect();
-            for runner in [&InTurn as &dyn Runner, &Pool] {
+            for runner in [&InTurn as &dyn Runner, runner::lent().0] {
                 let pitch = across + 12;
                 let mut rgba = vec![7; pitch * height as usize];
                 format.decode_into(&bytes, ViewMut { width, height, pitch, rgba: &mut rgba }, runner).unwrap();

@@ -46,8 +46,10 @@ pub const HEAD: usize = HEADER_DX10;
 /// The surfaces a texture is made of: one, or a cube map's six faces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Faces {
+    /// One, or an array's layer.
     #[default]
     One,
+    /// Six: +X, -X, +Y, -Y, +Z and -Z.
     Cube,
 }
 
@@ -78,13 +80,16 @@ impl Faces {
 pub struct Header {
     /// Where the pixel data begins — 128, or 148 with a DX10 extension.
     pub data_at: usize,
+    /// The format its pixels are stored in.
     pub format: Format,
     /// The DXGI number the file states, verbatim where it has a DX10 extension;
     /// for a pre-DX10 file, the one its class is written as. Kept because the
     /// number is finer than [`Format`]: a texture copied out and written again
     /// keeps the format it had.
     pub dxgi: u32,
+    /// Its top level's width in texels.
     pub width: u32,
+    /// Its top level's height.
     pub height: u32,
     /// At least 1. A file claiming none still has its top surface.
     pub mips: u32,
@@ -104,7 +109,9 @@ pub struct Header {
 pub struct Sample {
     /// Contiguous byte ranges, in order. Concatenating them is the image.
     pub ranges: Vec<Range<usize>>,
+    /// The width of the image they make.
     pub width: u32,
+    /// Its height.
     pub height: u32,
     /// Take one addressable unit in every `columns` along each row.
     ///
@@ -169,6 +176,7 @@ impl Sample {
         self.ranges.iter().map(|r| r.len()).sum()
     }
 
+    /// Whether it reads nothing.
     pub fn is_empty(&self) -> bool {
         self.ranges.is_empty()
     }
@@ -178,10 +186,12 @@ impl Sample {
 #[derive(Debug, Clone, Copy)]
 pub struct Dds<'a> {
     bytes: &'a [u8],
+    /// What the file says of itself.
     pub header: Header,
 }
 
 impl Header {
+    /// The header at the start of `bytes`, whose first [`HEAD`] are enough; what lies past it is not looked at.
     pub fn read(bytes: &[u8]) -> Result<Self, Refusal> {
         if bytes.len() < HEADER || &bytes[0..4] != b"DDS " {
             return Err(Refusal::NotDds);
@@ -325,16 +335,6 @@ impl Header {
         self.format.bytes_for(width, height).saturating_mul((self.depth >> mip).max(1) as usize)
     }
 
-    /// A cheap, representative slice of one mip.
-    ///
-    /// The mip chain is the obvious way to get a small version, and many files
-    /// ship a single surface with no chain at all, 4096² or 8192² of it.
-    ///
-    /// So it samples instead. A block format stores each 4×4 independently, so
-    /// whole *rows of blocks* lifted out and stacked are a valid surface of
-    /// their own — and rows are contiguous, so each is one read rather than a
-    /// scatter. Spread evenly, they see the whole texture rather than a corner
-    /// of it.
     /// A sample no wider than `at_most` pixels, as well as no taller.
     ///
     /// The width is what the decode costs: sampling 32 rows of a 4096-wide
@@ -356,6 +356,16 @@ impl Header {
         Ok(sample)
     }
 
+    /// A cheap, representative slice of one mip.
+    ///
+    /// The mip chain is the obvious way to get a small version, and many files
+    /// ship a single surface with no chain at all, 4096² or 8192² of it.
+    ///
+    /// So it samples instead. A block format stores each 4×4 independently, so
+    /// whole *rows of blocks* lifted out and stacked are a valid surface of
+    /// their own — and rows are contiguous, so each is one read rather than a
+    /// scatter. Spread evenly, they see the whole texture rather than a corner
+    /// of it.
     pub fn sample(&self, mip: u32, rows: u32) -> Result<Sample, Refusal> {
         let whole = self.range_of(mip)?;
         let (width, height) = self.size_of(mip);
@@ -399,6 +409,7 @@ impl Header {
 }
 
 impl<'a> Dds<'a> {
+    /// The file in `bytes`. Only its header is checked: a level the file ends before is refused as it is asked for.
     pub fn read(bytes: &'a [u8]) -> Result<Self, Refusal> {
         Ok(Self {
             bytes,
@@ -406,6 +417,7 @@ impl<'a> Dds<'a> {
         })
     }
 
+    /// The format its pixels are stored in.
     pub fn format(&self) -> Format {
         self.header.format
     }
@@ -415,26 +427,32 @@ impl<'a> Dds<'a> {
         self.header.dxgi
     }
 
+    /// Its top level's width in texels.
     pub fn width(&self) -> u32 {
         self.header.width
     }
 
+    /// Its top level's height.
     pub fn height(&self) -> u32 {
         self.header.height
     }
 
+    /// How many levels it holds, at least one.
     pub fn mips(&self) -> u32 {
         self.header.mips
     }
 
+    /// Whether it says its values are gamma-encoded. See [`Header::is_srgb`].
     pub fn is_srgb(&self) -> bool {
         self.header.is_srgb()
     }
 
+    /// The width and height of level `mip`.
     pub fn size_of(&self, mip: u32) -> (u32, u32) {
         self.header.size_of(mip)
     }
 
+    /// The smallest mip at least `least` pixels on its shorter side. See [`Header::smallest_at_least`].
     pub fn smallest_at_least(&self, least: u32) -> u32 {
         self.header.smallest_at_least(least)
     }
