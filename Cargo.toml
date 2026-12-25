@@ -32,6 +32,8 @@ thiserror = "2"
 zune-core = { version = "=0.5.3", default-features = false, features = ["std"] }
 zune-jpeg = { version = "=0.5.15", default-features = false, features = ["std"] }
 
+metronome = { git = "https://github.com/tonewright/metronome", rev = "1ccb1468608e3b721d56a9774759d2e5586076bf" }
+spoiling = { git = "https://github.com/tonewright/metronome", rev = "1ccb1468608e3b721d56a9774759d2e5586076bf" }
 dxgi-family = { path = "crates/dxgi-family" }
 tessitura = { path = "crates/tessitura" }
 tessitura-encode = { path = "crates/tessitura-encode" }

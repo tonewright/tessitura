@@ -29,6 +29,9 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 [[package]]
 name = "checks"
 version = "0.1.0"
+dependencies = [
+ "metronome",
+]
 
 [[package]]
 name = "crc32fast"
@@ -127,6 +130,11 @@ name = "libc"
 version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
+
+[[package]]
+name = "metronome"
+version = "0.1.0"
+source = "git+https://github.com/tonewright/metronome?rev=1ccb1468608e3b721d56a9774759d2e5586076bf#1ccb1468608e3b721d56a9774759d2e5586076bf"
 
 [[package]]
 name = "miniz_oxide"
@@ -252,10 +260,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
 
 [[package]]
+name = "spoiling"
+version = "0.1.0"
+source = "git+https://github.com/tonewright/metronome?rev=1ccb1468608e3b721d56a9774759d2e5586076bf#1ccb1468608e3b721d56a9774759d2e5586076bf"
+
+[[package]]
 name = "spoilt"
 version = "0.1.0"
 dependencies = [
  "dxgi-family",
+ "spoiling",
  "tessitura",
  "tessitura-encode",
 ]

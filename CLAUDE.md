@@ -41,9 +41,10 @@ tool or a renderer; Overtone is its first user. It says what a texture holds, ne
 - **Never run `cargo fmt`.** The code is hand-formatted.
 - **Dependencies are few and named once**, in the root manifest. A new one says in its commit what it saves.
 
-`cargo test -p checks` holds the order, the sizes, where `unsafe` is, the licence header, names that say nothing, a
-machine's path, comments that point at another repository's records, and the docs' status, length, links and index. What
-is over a ceiling today is listed in `tools/checks/over.txt`, and that list only shrinks.
+`cargo test -p checks`, by [Metronome](https://github.com/tonewright/metronome)'s test and two of its own, holds the order,
+the sizes, where `unsafe` is, the licence header, names that say nothing, a machine's path, comments that point at another
+repository's records, and the docs' status, length, links and index. What is over a ceiling today is listed in
+`tools/checks/over.txt`, and that list only shrinks.
 
 ## Working
 

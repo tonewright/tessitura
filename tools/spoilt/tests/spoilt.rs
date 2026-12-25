@@ -4,14 +4,8 @@
 use tessitura::image::png_of;
 use tessitura::{write_dds, Format, Image};
 
-struct Turns(u64);
-
-impl Turns {
-    fn below(&mut self, most: usize) -> usize {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
-        (self.0 >> 33) as usize % most
-    }
-}
+// A DDS file's two headers, where most of what a reader believes is claimed.
+const HEAD: usize = 148;
 
 fn whole() -> Vec<Vec<u8>> {
     let mut files: Vec<Vec<u8>> = Format::ALL
@@ -28,24 +22,7 @@ fn whole() -> Vec<Vec<u8>> {
 
 #[test]
 fn no_reader_panics_on_a_file_spoilt_at_random_cut_short_or_claiming_the_largest_numbers() {
-    let mut turns = Turns(7);
     for file in whole() {
-        for turn in 0..1_500 {
-            let mut bytes = file.clone();
-            for _ in 0..1 + turns.below(6) {
-                // Most faults lie in what a header claims.
-                let at = turns.below(if turn % 2 == 0 { bytes.len().min(148) } else { bytes.len() });
-                bytes[at] = [0, 1, 0x7f, 0x80, 0xff, turns.below(256) as u8][turns.below(6)];
-            }
-            if turn % 5 == 0 {
-                bytes.truncate(turns.below(file.len()));
-            }
-            spoilt::READERS.iter().for_each(|(_, read)| read(&bytes));
-        }
-        for word in (8..file.len().min(148) - 4).step_by(4) {
-            let mut bytes = file.clone();
-            bytes[word..word + 4].fill(0xff);
-            spoilt::READERS.iter().for_each(|(_, read)| read(&bytes));
-        }
+        spoiling::each(&file, HEAD, 1_500, |bytes| spoilt::READERS.iter().for_each(|(_, read)| read(bytes)));
     }
 }

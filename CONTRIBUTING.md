@@ -22,6 +22,10 @@ cargo doc --locked --workspace --all-features --no-deps
 
 [The workflow](.github/workflows/check.yml) runs them all on Windows and Linux.
 
+The tests link [Metronome](https://github.com/tonewright/metronome), private for now, for the rules our repositories share
+and for the spoiling of files, so Git needs read access to it. CI reads it through the Tonewright Dependencies GitHub App,
+by the variable `DEPENDENCIES_APP_CLIENT_ID` and the secret `DEPENDENCIES_APP_PRIVATE_KEY`.
+
 ## Fuzzing
 
 `tools/spoilt` holds each reader as a function over any bytes, and `tools/fuzz` a fuzz target for each. A change to a

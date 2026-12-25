@@ -13,3 +13,6 @@ workspace = true
 dxgi-family.workspace = true
 tessitura.workspace = true
 tessitura-encode.workspace = true
+
+[dev-dependencies]
+spoiling.workspace = true
