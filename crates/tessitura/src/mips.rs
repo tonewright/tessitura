@@ -4,9 +4,12 @@
 //! The levels below an image, each half the one above: sides halved and rounded down, an odd last row or column
 //! folded into the last, each channel carried down by its own rule.
 
-use rayon::prelude::*;
+use std::sync::Mutex;
 
+use crate::runner::{each, lent, InTurn};
 use crate::{light, Image, Rect, View};
+
+mod squares;
 
 /// How one channel is carried to the level below.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -122,7 +125,7 @@ pub fn chain(top: View, rules: &Rules, count: u32) -> Vec<Image> {
 pub fn halved(above: View, rules: &Rules, rect: Rect) -> Image {
     let fold = Fold::new(rules);
     let mut rgba = vec![0u8; rect.width as usize * rect.height as usize * 4];
-    rgba.par_chunks_mut(rect.width as usize * 4).enumerate().for_each(|(row, out)| {
+    by_rows(&mut rgba, rect.width as usize, |row, out| {
         for column in 0..rect.width as usize {
             let (texels, count) = footprint(above, rect.x as usize + column, rect.y as usize + row);
             out[column * 4..column * 4 + 4].copy_from_slice(&fold.texel(&texels[..count]));
@@ -155,32 +158,50 @@ fn halve(above: View, rules: &Rules) -> Image {
     let fold = Fold::new(rules);
     let mut rgba = vec![0u8; width as usize * height as usize * 4];
     let side = above.width as usize;
-    let fill = |(y, row): (usize, &mut [u8])| {
+    by_rows(&mut rgba, width as usize, |y, row| {
         let pair = above.height > 1 && (y + 1 < height as usize || above.height.is_multiple_of(2));
         let top = &above.rgba[2 * y * side * 4..];
         let under = if pair { &above.rgba[(2 * y + 1) * side * 4..] } else { top };
-        for (x, out) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-            let made = if pair && side > 1 && (x + 1 < width as usize || side.is_multiple_of(2)) {
-                let at = |line: &[u8], x: usize| [line[x * 4], line[x * 4 + 1], line[x * 4 + 2], line[x * 4 + 3]];
-                fold.folded(&[at(top, 2 * x), at(top, 2 * x + 1), at(under, 2 * x), at(under, 2 * x + 1)])
-            } else {
-                let (texels, count) = footprint(above, x, y);
-                fold.folded(&texels[..count])
-            };
-            out.copy_from_slice(&made);
+        let row = row.as_chunks_mut::<4>().0;
+        let square = if pair { side / 2 - usize::from(side > 1 && !side.is_multiple_of(2)) } else { 0 };
+        fold.squares(&top[..square * 8], &under[..square * 8], &mut row[..square]);
+        for (x, out) in row.iter_mut().enumerate().skip(square) {
+            let (texels, count) = footprint(above, x, y);
+            *out = fold.folded(&texels[..count]);
         }
-    };
-    // Waking rayon's pool costs about 200 µs once it idles, and a texel folds in about 25 ns: a small level is halved on
-    // the caller's thread, which would otherwise wake every thread of the global pool.
-    if (width as usize) * (height as usize) < SERIAL_BELOW {
-        rgba.chunks_mut(width as usize * 4).enumerate().for_each(fill);
-    } else {
-        rgba.par_chunks_mut(width as usize * 4).enumerate().for_each(fill);
-    }
+    });
     Image { width, height, rgba }
 }
 
-const SERIAL_BELOW: usize = 1 << 13;
+// Waking rayon's pool costs about 200 µs once it idles, and a texel folds in 4 to 20 ns: a small level is made on the
+// caller's thread, which would otherwise wake every thread of the global pool.
+const SHARED_FROM: usize = 1 << 14;
+
+const BAND: usize = 1 << 13;
+
+fn by_rows(rgba: &mut [u8], width: usize, work: impl Fn(usize, &mut [u8]) + Sync) {
+    if rgba.is_empty() {
+        return;
+    }
+    // A new level's pages are mapped as they are first written, which threads in small bands wait on each other for.
+    let (runner, threads) = if rgba.len() / 4 < SHARED_FROM { (&InTurn as _, 1) } else { lent() };
+    let tall = (BAND / width).max((rgba.len() / 4 / width).div_ceil(4 * threads)).max(1);
+    each(runner, rgba.chunks_mut(width * tall * 4).enumerate(), || (), |(), (band, rows)| {
+        rows.chunks_mut(width * 4).enumerate().for_each(|(row, out)| work(band * tall + row, out));
+    });
+}
+
+fn counted(rgba: &[u8], c: usize) -> [usize; 256] {
+    let total = Mutex::new([0usize; 256]);
+    let runner = if rgba.len() / 4 < SHARED_FROM { &InTurn } else { lent().0 };
+    each(runner, rgba.chunks(BAND * 16), || (), |(), band| {
+        let mut counts = [0u32; 256];
+        band.as_chunks::<4>().0.iter().for_each(|texel| counts[usize::from(texel[c])] += 1);
+        let mut total = total.lock().expect("no count panics");
+        total.iter_mut().zip(counts).for_each(|(all, one)| *all += one as usize);
+    });
+    total.into_inner().expect("no count panics")
+}
 
 // A texel's bit hangs on its place alone, so a level built in pieces (`halved`) is the level built whole. A level folded
 // from these bits rather than their shares snaps every share to a quarter, the matrix's quadrants lining up.
@@ -195,7 +216,7 @@ pub fn finished(image: &mut Image, rules: &Rules, x: u32, y: u32) {
         return;
     }
     let width = image.width as usize;
-    image.rgba.par_chunks_mut(width * 4).enumerate().for_each(|(row, line)| {
+    by_rows(&mut image.rgba, width, |row, line| {
         let bayer = &BAYER[(y as usize + row) % 4];
         for (column, texel) in line.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let threshold = (2 * bayer[(x as usize + column) % 4] as u32 + 1) * 255;
@@ -236,7 +257,7 @@ impl Fold {
         let last = out.len() - 1;
         let lines = || above.chunks_exact(width * 4).map(|line| line.as_chunks::<4>().0);
         let across = |x: usize| x * side..if x == last { width } else { (x + 1) * side };
-        let Some([r, g, b, a]) = self.summed().filter(|_| lines().len() * across(last).len().max(side) <= EXACT) else {
+        if self.normals.is_some() || self.rules.channels.contains(&Rule::Majority) || lines().len() * across(last).len().max(side) > EXACT {
             let mut samples = Vec::with_capacity(lines().len() * across(last).len().max(side.min(width)));
             for (x, texel) in out.iter_mut().enumerate() {
                 samples.clear();
@@ -244,27 +265,25 @@ impl Fold {
                 *texel = self.texel(&samples);
             }
             return;
-        };
+        }
         // A line at a time over the whole row: a processor adds to several texels' sums at once, and to one's in turn.
-        let mut sums = vec![[0.0f32; 4]; out.len()];
+        let values = self.linear.map(|linear| if linear { &self.light } else { &AS_STORED });
+        let mut sums = vec![Sum::default(); out.len()];
         for line in lines() {
             for (x, sum) in sums.iter_mut().enumerate() {
-                let mut now = *sum;
-                for s in &line[across(x)] {
-                    now = [now[0] + r[s[0] as usize], now[1] + g[s[1] as usize], now[2] + b[s[2] as usize], now[3] + a[s[3] as usize]];
-                }
-                *sum = now;
+                let samples = &line[across(x)];
+                *sum = if let Some(shows) = self.shows { sum.with_shown(samples, values, shows) } else { sum.with(samples, values) };
             }
         }
+        let encoder = light::Encoder::new();
         for (x, (texel, sum)) in out.iter_mut().zip(&sums).enumerate() {
             let count = (lines().len() * across(x).len()) as f32;
-            *texel = std::array::from_fn(|c| if self.linear[c] { light::encode(sum[c] / count, true) } else { (sum[c] / count + 0.5) as u8 });
+            *texel = std::array::from_fn(|c| {
+                let shown = sum.weight > 0.0 && matches!(self.rules.channels[c], Rule::Linear | Rule::Average);
+                let mean = if shown { sum.shown[c] / sum.weight } else { sum.whole[c] / count };
+                if self.linear[c] { encoder.byte(mean.clamp(0.0, 1.0)) } else { (mean + 0.5) as u8 }
+            });
         }
-    }
-
-    fn summed(&self) -> Option<[&[f32; 256]; 4]> {
-        let plain = self.shows.is_none() && self.normals.is_none() && !self.rules.channels.contains(&Rule::Majority);
-        plain.then(|| self.linear.map(|linear| if linear { &self.light } else { &AS_STORED }))
     }
 
     #[inline(always)]
@@ -298,6 +317,35 @@ impl Fold {
             out[b] = y;
         }
         out
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct Sum {
+    whole: [f32; 4],
+    shown: [f32; 4],
+    weight: f32,
+}
+
+impl Sum {
+    #[inline(always)]
+    fn with(mut self, samples: &[[u8; 4]], values: [&[f32; 256]; 4]) -> Self {
+        for s in samples {
+            self.whole = std::array::from_fn(|c| self.whole[c] + values[c][usize::from(s[c])]);
+        }
+        self
+    }
+
+    #[inline(always)]
+    fn with_shown(mut self, samples: &[[u8; 4]], values: [&[f32; 256]; 4], shows: usize) -> Self {
+        for s in samples {
+            let share = f32::from(s[shows]);
+            let value: [f32; 4] = std::array::from_fn(|c| values[c][usize::from(s[c])]);
+            self.whole = std::array::from_fn(|c| self.whole[c] + value[c]);
+            self.shown = std::array::from_fn(|c| self.shown[c] + value[c] * share);
+            self.weight += share;
+        }
+        self
     }
 }
 
@@ -363,6 +411,10 @@ fn normal(samples: &[[u8; 4]], a: usize, b: usize) -> (u8, u8) {
         let [x, y, z] = crate::normals::unpacked(s[a] as f32 / 255.0, s[b] as f32 / 255.0);
         sum = [sum[0] + x, sum[1] + y, sum[2] + z];
     }
+    facing(sum)
+}
+
+fn facing(sum: [f32; 3]) -> (u8, u8) {
     let length = (sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]).sqrt();
     if length == 0.0 {
         return (128, 128);
@@ -373,16 +425,13 @@ fn normal(samples: &[[u8; 4]], a: usize, b: usize) -> (u8, u8) {
 
 fn share_at_least(image: View, c: usize, threshold: u8) -> f32 {
     let total = image.rgba.len() / 4;
-    image.rgba.as_chunks::<4>().0.iter().filter(|p| p[c] >= threshold).count() as f32 / total as f32
+    counted(image.rgba, c)[usize::from(threshold)..].iter().sum::<usize>() as f32 / total as f32
 }
 
 fn keep_coverage(image: &mut Image, c: usize, threshold: u8, share: f32) {
     let total = image.rgba.len() / 4;
     let wanted = ((share * total as f32).round() as usize).min(total);
-    let mut counts = [0usize; 256];
-    for p in image.rgba.as_chunks::<4>().0 {
-        counts[p[c] as usize] += 1;
-    }
+    let counts = counted(&image.rgba, c);
     let largest = |rank: usize| {
         let mut seen = 0;
         (0..256).rev().find(|&v| {
@@ -396,9 +445,8 @@ fn keep_coverage(image: &mut Image, c: usize, threshold: u8, share: f32) {
     } else {
         threshold as f32 / largest(wanted).unwrap_or(1).max(1) as f32
     };
-    for p in image.rgba.as_chunks_mut::<4>().0 {
-        p[c] = (p[c] as f32 * scale + 0.5).clamp(0.0, 255.0) as u8;
-    }
+    let scaled: [u8; 256] = std::array::from_fn(|value| (value as f32 * scale + 0.5).clamp(0.0, 255.0) as u8);
+    by_rows(&mut image.rgba, image.width as usize, |_, row| row.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p[c] = scaled[usize::from(p[c])]));
 }
 
 #[cfg(test)]

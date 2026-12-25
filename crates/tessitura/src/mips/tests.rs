@@ -171,6 +171,26 @@ fn a_glance_at_a_chainless_texture_reads_a_spread_of_it_in_its_shape() {
 }
 
 #[test]
+fn a_level_is_every_square_above_it_folded_by_each_rule() {
+    let few: Vec<u8> = crate::tests::noise(62 * 34 * 4).iter().enumerate().map(|(at, v)| if at % 16 < 8 { v % 3 } else { *v }).collect();
+    for channels in [
+        [Rule::Average, Rule::Linear, Rule::Majority, Rule::Coverage(1)],
+        [Rule::Linear, Rule::Average, Rule::Majority, Rule::Opacity],
+        [Rule::Normal, Rule::Majority, Rule::Normal, Rule::Normal],
+        [Rule::Opacity, Rule::Linear, Rule::Linear, Rule::Normal],
+    ] {
+        for (width, height) in [(62, 34), (61, 33), (31, 1), (1, 31), (2, 2), (3, 3)] {
+            let above = Image { width, height, rgba: few[..(width * height * 4) as usize].to_vec() };
+            let (fold, level) = (Fold::new(&rules(channels)), halve(above.view(), &rules(channels)));
+            for (at, got) in level.pixels().enumerate() {
+                let (texels, count) = footprint(above.view(), at % level.width as usize, at / level.width as usize);
+                assert_eq!(got, fold.texel(&texels[..count]), "{channels:?} {width}x{height} at {at}");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_row_folds_each_texel_by_every_rule_as_the_samples_under_it_do_the_last_from_all_that_is_left() {
     let above = crate::tests::noise(512 * 512 * 4);
     let texels = above.as_chunks::<4>().0;

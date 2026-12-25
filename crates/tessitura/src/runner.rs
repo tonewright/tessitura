@@ -23,8 +23,10 @@ impl Runner for InTurn {
 }
 
 /// The rayon pool the caller is in, or the global one.
+#[cfg(feature = "rayon")]
 pub struct Pool;
 
+#[cfg(feature = "rayon")]
 impl Runner for Pool {
     fn run(&self, most: usize, work: &(dyn Fn() + Sync)) {
         let others = most.min(rayon::current_num_threads()).saturating_sub(1);
@@ -36,6 +38,17 @@ impl Runner for Pool {
             work();
         });
     }
+}
+
+/// The threads of a form that takes no runner, and how many they are.
+#[cfg(feature = "rayon")]
+pub(crate) fn lent() -> (&'static dyn Runner, usize) {
+    (&Pool, rayon::current_num_threads())
+}
+
+#[cfg(not(feature = "rayon"))]
+pub(crate) fn lent() -> (&'static dyn Runner, usize) {
+    (&InTurn, 1)
 }
 
 /// `work` over each of `bands` on `runner`'s threads, each keeping the scratch `scratch` makes it from one band to the

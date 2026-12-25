@@ -39,8 +39,27 @@ pub fn encode(value: f32, linear: bool) -> u8 {
     if !linear {
         return (v * 255.0 + 0.5) as u8;
     }
-    let at = buckets()[((v * BUCKETS as f32) as usize).min(BUCKETS - 1)] as usize;
-    (at + usize::from(at < 255 && bounds()[at] <= v)) as u8
+    Encoder::new().byte(v)
+}
+
+/// [`encode`] of linear light, its tables found once for a loop over many values.
+#[derive(Clone, Copy)]
+pub(crate) struct Encoder {
+    buckets: &'static [u8; BUCKETS],
+    bounds: &'static [f32; 255],
+}
+
+impl Encoder {
+    pub(crate) fn new() -> Self {
+        Self { buckets: buckets(), bounds: bounds() }
+    }
+
+    /// The byte `value`, from 0 to 1, is stored as.
+    #[inline(always)]
+    pub(crate) fn byte(&self, value: f32) -> u8 {
+        let at = self.buckets[((value * BUCKETS as f32) as usize).min(BUCKETS - 1)];
+        at + u8::from(self.bounds.get(usize::from(at)).is_some_and(|&bound| bound <= value))
+    }
 }
 
 /// The values in linear light at which [`encode`] steps to the next byte: byte `k + 1` from `steps()[k]` up.

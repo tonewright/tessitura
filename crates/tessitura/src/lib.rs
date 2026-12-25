@@ -5,7 +5,8 @@
 //! from, the formats a GPU samples, and the levels below an image.
 //!
 //! It is handed bytes somebody else read, and nothing here opens a file. Work goes to the threads its caller lends
-//! ([`Runner`]) or, where a new image is returned, to the rayon pool it is called in. What a texture is for, and which
+//! ([`Runner`]) or, where a new image is returned, to the rayon pool it is called in, or to its caller's thread without the
+//! `rayon` feature. What a texture is for, and which
 //! picture it is, are its caller's.
 
 mod bc7;
@@ -32,7 +33,9 @@ pub use dxgi_family::{element_bytes, typed, typeless};
 pub use dxgi_family::{in_space, ColourSpace};
 pub use format::{sampled, Format};
 pub use punch::{bc1_one_colour, bc1_punched};
-pub use runner::{InTurn, Pool, Runner};
+#[cfg(feature = "rayon")]
+pub use runner::Pool;
+pub use runner::{InTurn, Runner};
 
 /// Which decoding this build makes: moved whenever a file decodes to other texels, so a cache of what
 /// was decoded, keyed on it, decodes again.
@@ -217,7 +220,8 @@ fn decode_surface(format: Format, width: u32, height: u32, bytes: &[u8]) -> Resu
     let mut rgba = vec![0u8; width as usize * height as usize * 4];
     // A new buffer's pages are mapped as they are first written, which threads working side by side in small bands wait
     // on each other for: as few bands as still share the work evenly.
-    let least = height.div_ceil(2 * rayon::current_num_threads() as u32);
-    format.decode_banded(bytes, ViewMut::of(width, height, &mut rgba), &Pool, least)?;
+    let (runner, threads) = runner::lent();
+    let least = height.div_ceil(2 * threads as u32);
+    format.decode_banded(bytes, ViewMut::of(width, height, &mut rgba), runner, least)?;
     Ok(Image { width, height, rgba })
 }

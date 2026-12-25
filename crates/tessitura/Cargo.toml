@@ -9,12 +9,17 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["rayon"]
+# `Pool`, and the forms that return a new image on the rayon pool they are called in; without it they work on the caller's
+# thread alone.
+rayon = ["dep:rayon"]
+
 [dependencies]
 dxgi-family.workspace = true
 # Every block format decoded as a GPU rounds, and BC7's plain version, which the kernel is held to.
 bcdec_rs.workspace = true
-# The pool the caller is in, for the forms that return a new image.
-rayon.workspace = true
+rayon = { workspace = true, optional = true }
 thiserror.workspace = true
 png.workspace = true
 zune-core.workspace = true
