@@ -1,0 +1,80 @@
+# Tessitura's design
+
+**Status:** partly built, 2026-12-25. What belongs in Tessitura, the choices it rests on and what each beat, and the steps ahead. Steps 1 and 2 stand.
+
+## Scope
+
+**Tessitura turns a texture's bytes into texels, and texels into a texture's bytes.** A thing belongs when it is true of
+any texture in any program.
+
+| Tessitura's | Its caller's |
+| :--- | :--- |
+| What a format is: its block, bytes, channels, sRGB and typeless twins | What a texture is for: diffuse, normal map, mask |
+| Where each level, face and row lies in a file, and reading only those | Opening, finding or watching a file |
+| Decoding, as a GPU rounds | Telling whether two pictures are alike |
+| Encoding, whole or only the blocks that changed, some channels held exact | Hashing or naming a texture |
+| The levels below, each channel by its rule: colour, normal, coverage, category | Which rule a texture's channels take, though a colour picture's are offered |
+| DDS files; PNG and JPEG as the texels a texture is made from | Which files on disk are textures, and the format a picture is uploaded in |
+| Which texels a sampler reads at a place | Uploading, drawing, resizing by a filter, brushes, layers |
+
+**The test for a new thing:** two programs that share no other code would both want it, and it can be checked against a
+file format, a GPU's rules or a plain loop. If it needs an opinion about what a picture shows, it is not Tessitura's.
+
+## Decisions
+
+1. **The caller owns the buffer.** A decode writes into texels it is handed, with a pitch, so it can land in an upload
+   buffer or a tile of a larger picture. A form returning a new image stands beside it, for code where that costs
+   nothing that matters. *Beat: returning an image always, three to four times slower for a large level.*
+2. **Work flows in bands.** A band is a few rows of blocks, small enough to stay in a core's cache. `reduced` decodes and
+   folds a band at a time and never holds the whole level. *Beat: decoding whole, then folding.*
+3. **A kernel has a plain twin, which is the truth.** The fast one is chosen by what the processor has when it runs, and
+   a test holds the two equal in every BC7 mode. A machine with neither AVX2 nor a kernel of its own runs the plain one.
+   The kernel uses no `pdep`, which AMD's processors before Zen 3 run very slowly. No setting picks a kernel.
+4. **The caller brings the threads.** Work goes to a `Runner`: `InTurn` runs it where it is called, `Pool` on the rayon
+   pool the caller is in, and a program with threads of its own writes a third. The forms returning a new image, halving
+   a level and encoding take the caller's rayon pool still.
+5. **Wrong bytes are refused by name.** Sizes are checked once, before a kernel runs. No bytes panic or
+   hang, and a DDS makes room only for what its bytes hold; `tools/spoilt` holds the readers to it. A PNG or a JPEG
+   packs a flat picture into almost nothing, so one takes up to what 16,384 texels a side do: a caller with less room
+   asks its shape first.
+6. **`unsafe` is in three files**: the AVX2 kernel, the call into it, and an image's allocation, which must not abort a
+   process short of memory. The kernel's test calls it as well.
+7. **Encoding is Intel's code, and what is ours works above it**: only changed blocks encoded, a block met before reused,
+   a channel held exact, BC1's clear texels. *Beat: an encoder of our own, for its upkeep; Overtone measured
+   seven BC7 encoders on its users' textures, and Intel's gave the best alpha and the smallest worst error.*
+8. **Formats are a closed set, not a trait**: they are known, and a table can be read, listed and tested whole.
+9. **DXGI's formats are a crate apart, using nothing**, for a program that reads their names and never a texel.
+
+## Why not another library
+
+- **`dds`** is the best rival: safe Rust, over 70 formats, MIT or Apache-2.0. Its texels equalled ours on every
+  format sampled but BC4, which it reads otherwise. It decodes BC7 at under half our speed on one thread, and offers, as far as seen, no rules by channel
+  and no encoding of changed blocks alone.
+- **`ctt`** encodes only, by its own description.
+- **Decoding on the GPU** is fastest for one large picture, but asks for a device where a tool may have none, or have a
+  game using it.
+
+## Steps
+
+| Step | Lands |
+| :--- | :--- |
+| 1 | Decoding, folding and encoding as they stood in Overtone; decisions 1 to 4 for decoding and `reduced`; the BC7 kernel. Built |
+| 2 | This repository: the readers held to spoilt files, no side past a texture's accepted. Built |
+| 3 | A format as one row of a table: its block, channels, storage and DXGI number, where today a match stands for each |
+| 4 | Halving, encoding and the forms returning an image on a `Runner`; rayon a feature; the crate cut into its table, its decoders and its files |
+| 5 | An encoder behind a small interface, two standing today: Intel's, and ours for BC1's clear texels |
+| 6 | Kernels for BC1, BC3, BC4 and BC5, folds by rule, and NEON |
+| 7 | Texels as floats, for BC6H, half floats and signed values |
+
+## Left out
+
+- **KTX2, ETC and ASTC**: the first user brings each. A block that is not 4 by 4 waits for step 3.
+- **Volume textures and arrays past a cube's faces**: read as their first slice.
+- **Sharpened or filtered resizing**: levels halve, and nothing else.
+- **Publishing**: its owner's decision, worth asking once step 6 stands.
+
+## Where it came from
+
+The code began in [Overtone](https://github.com/tonewright/overtone), a private repository for now, at the commit
+[`SOURCE`](../SOURCE) names, and lives here alone. Overtone pins a commit of this repository: a change it needs is made
+here first, tried there through the pin, and committed here before the pin moves.

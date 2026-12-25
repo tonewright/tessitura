@@ -1,0 +1,45 @@
+[workspace]
+resolver = "2"
+members = ["crates/*", "tools/*"]
+# Built by a nightly alone, with a sanitizer.
+exclude = ["tools/fuzz"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "deny"
+
+[workspace.dependencies]
+bcdec_rs = "0.2"
+intel_tex_2 = "0.5"
+png = { version = "0.18", default-features = false }
+rayon = "1"
+rustc-hash = "2"
+thiserror = "2"
+# The two below are held to one version each, as another decodes a JPEG to other texels.
+zune-core = { version = "=0.5.3", default-features = false, features = ["std"] }
+zune-jpeg = { version = "=0.5.15", default-features = false, features = ["std"] }
+
+dxgi-family = { path = "crates/dxgi-family" }
+tessitura = { path = "crates/tessitura" }
+tessitura-encode = { path = "crates/tessitura-encode" }
+
+# A test decodes and encodes whole levels.
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

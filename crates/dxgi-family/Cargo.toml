@@ -1,0 +1,10 @@
+[package]
+name = "dxgi-family"
+version.workspace = true
+edition.workspace = true
+description = "DXGI's formats: their names, families, typeless twins and colour spaces, the bytes an element takes, and a half's value"
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,40 @@
+[package]
+name = "tessitura-fuzz"
+version = "0.0.0"
+edition = "2021"
+description = "A fuzz target for each reader of Tessitura, run by cargo-fuzz"
+license = "GPL-3.0-or-later"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+spoilt = { path = "../spoilt" }
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "dds"
+path = "targets/dds.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "levels"
+path = "targets/levels.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "picture"
+path = "targets/picture.rs"
+test = false
+doc = false
+bench = false
