@@ -59,6 +59,8 @@ repository's records, and the docs' status, length, links and index. What is ove
 
 - A **subject doc** says how one part works now, a **decision** records a choice and what it beat, a **record** is only
   added to. Each fact is stated once and linked from elsewhere; history is git's.
-- A doc opens with `**Status:**`, one of built, partly built, design, superseded or record, a date and what it covers,
+- A decision says what holds now. The change that makes it false rewrites it where it stands, its number kept and what
+  it replaced a line of what it beat; no doc amends or supersedes another.
+- A doc opens with `**Status:**`, one of built, partly built, design or record, a date and what it covers,
   under 300 characters. It has at most 24,000 characters of text outside code blocks and 200 lines, and a row in
   DECISIONS.
