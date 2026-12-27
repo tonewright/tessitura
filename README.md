@@ -28,11 +28,13 @@ Tessitura is for tools and renderers that handle thousands of textures.
 
 ```toml
 [dependencies]
-tessitura = { git = "https://github.com/tonewright/tessitura" }
-tessitura-encode = { git = "https://github.com/tonewright/tessitura" } # only to write compressed textures
+tessitura = { git = "https://github.com/tonewright/tessitura", tag = "v0.1.0" }
+# Only to write compressed textures:
+tessitura-encode = { git = "https://github.com/tonewright/tessitura", tag = "v0.1.0" }
 ```
 
-Pin both to the same commit with `rev = "…"`, as the interface may change before 1.0. Tessitura is not on crates.io.
+Give both the same tag. Before 1.0 the interface may change in any minor version, and the [changelog](CHANGELOG.md) says
+how. Tessitura is not on crates.io.
 
 It needs Rust 1.88 or later. The fast decoders need an x86-64 processor with AVX2 and F16C, and are chosen while your
 program runs. Any other processor uses the plain ones. To read textures without [rayon](https://crates.io/crates/rayon),

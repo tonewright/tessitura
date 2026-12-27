@@ -56,7 +56,7 @@ trailers follow:
 
 | Trailer | When |
 | :--- | :--- |
-| `Release-note` | on a `feat`, `fix` or `perf` that a program would notice: one sentence of at most 140 characters. Until the first release, write `none` |
+| `Release-note` | on a `feat`, `fix` or `perf` that a program would notice: one sentence of at most 140 characters |
 | `Issue`, `Regressed-by` | when the commit answers one |
 | `Reviewed` | on every commit on `main`, last: the reviews that took place. The maintainer who merges it adds this |
 
@@ -64,3 +64,14 @@ Do not add lines that credit a tool.
 
 A contribution is under [GPL-3.0-or-later](LICENSE). If you bring in code from elsewhere, keep its notices and name it in
 [NOTICES](NOTICES.md).
+
+## Make a release
+
+For a maintainer. A patch version breaks no caller; before 1.0, a minor version may.
+
+1. Set `version` in `Cargo.toml`, run `cargo check --workspace`, and do the same for `tools/fuzz` and `tools/rivals` with
+   `--manifest-path`, so that every lock file has the new version. Put the new tag in the [README](README.md), and give the
+   version a heading in the [changelog](CHANGELOG.md), with how to move if the interface changed.
+2. Merge that to `main`, and wait until its checks are green.
+3. Tag that commit `v<version>`, push the tag and publish a GitHub release with the changelog's section. A tag never
+   moves: fix a mistake with a new version.
