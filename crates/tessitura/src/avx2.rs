@@ -61,6 +61,20 @@ pub(crate) fn stored(to: &mut [u8; 16], texels: __m128i) {
     unsafe { _mm_storeu_si128(to.as_mut_ptr().cast(), texels) }
 }
 
+#[inline]
+#[target_feature(enable = "avx2")]
+pub(crate) fn loaded_wide(from: &[u8; 32]) -> __m256i {
+    // SAFETY: an array of thirty-two bytes is read whole, at any alignment.
+    unsafe { _mm256_loadu_si256(from.as_ptr().cast()) }
+}
+
+#[inline]
+#[target_feature(enable = "avx2")]
+pub(crate) fn stored_wide(to: &mut [u8; 32], texels: __m256i) {
+    // SAFETY: an array of thirty-two bytes is written whole, at any alignment.
+    unsafe { _mm256_storeu_si256(to.as_mut_ptr().cast(), texels) }
+}
+
 /// Eight half floats as bytes, one to a lane of 32 bits: clamped to zero and one, and rounded.
 #[inline]
 #[target_feature(enable = "avx2,f16c")]

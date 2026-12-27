@@ -42,23 +42,28 @@ pub fn encode(value: f32, linear: bool) -> u8 {
     Encoder::new().byte(v)
 }
 
-/// [`encode`] of linear light, its tables found once for a loop over many values.
+/// [`encode`] of linear light, its table found once for a loop over many values.
 #[derive(Clone, Copy)]
 pub(crate) struct Encoder {
-    buckets: &'static [u8; BUCKETS],
-    bounds: &'static [f32; 255],
+    pub(crate) rows: &'static [u32; ROWS],
 }
+
+/// A place's share of its row, in whole parts: every step is a whole number of them from its row's start.
+pub(crate) const PARTS: u32 = 1 << 24;
+
+const END: u64 = ROWS as u64 * PARTS as u64;
 
 impl Encoder {
     pub(crate) fn new() -> Self {
-        Self { buckets: buckets(), bounds: bounds() }
+        Self { rows: rows() }
     }
 
     /// The byte `value`, from 0 to 1, is stored as.
     #[inline(always)]
     pub(crate) fn byte(&self, value: f32) -> u8 {
-        let at = self.buckets[((value * BUCKETS as f32) as usize).min(BUCKETS - 1)];
-        at + u8::from(self.bounds.get(usize::from(at)).is_some_and(|&bound| bound <= value))
+        // One itself lies at the last row's end.
+        let at = ((value * END as f32) as i64 as u64).min(END - 1);
+        ((self.rows[(at / u64::from(PARTS)) as usize] + at as u32 % PARTS) >> 24) as u8
     }
 }
 
@@ -67,14 +72,31 @@ pub fn steps() -> &'static [f32; 255] {
     bounds()
 }
 
-/// How many equal buckets [`encode`] splits 0 to 1 into: narrower than the closest two [`steps`], so a bucket holds at
+/// How many equal buckets [`buckets`] splits 0 to 1 into: narrower than the closest two [`steps`], so a bucket holds at
 /// most one and a value is one compare from its byte.
 pub const BUCKETS: usize = 1 << 14;
 
-/// The byte a value in linear light stores at each bucket's start, which [`encode`] reads first.
+/// The byte a value in linear light stores at each bucket's start: with [`steps`], [`encode`] for a program written in
+/// another language.
 pub fn buckets() -> &'static [u8; BUCKETS] {
     static TABLE: OnceLock<[u8; BUCKETS]> = OnceLock::new();
     TABLE.get_or_init(|| std::array::from_fn(|i| bounds().iter().filter(|&&b| b <= i as f32 / BUCKETS as f32).count() as u8))
+}
+
+// Rows as wide as these hold at most one step each. A row is its first byte over how many parts its step lies short of its
+// end, so that a value's own parts carry into the byte from the step up; a row with no step never does.
+pub(crate) const ROWS: usize = 1 << 12;
+
+fn rows() -> &'static [u32; ROWS] {
+    static TABLE: OnceLock<[u32; ROWS]> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        std::array::from_fn(|row| {
+            let places = bounds().map(|bound| bound * ROWS as f32 - row as f32);
+            let first = places.iter().filter(|&&place| place <= 0.0).count();
+            let parts = places.get(first).map_or(PARTS, |place| (place.min(1.0) * PARTS as f32) as u32);
+            ((first as u32) << 24) + (PARTS - parts)
+        })
+    })
 }
 
 fn as_stored() -> &'static [f32; 256] {
@@ -122,8 +144,13 @@ mod tests {
             assert!((0..=255u8).all(|b| encode(decode(b, linear), linear) == b));
         }
         assert_eq!(encode(f32::NAN, true), 0);
+        assert_eq!([0.0, f32::MIN_POSITIVE, 1.0f32.next_down(), 1.0].map(|v| encode(v, true)), [0, 0, 255, 255]);
         for (k, &step) in steps().iter().enumerate() {
             assert_eq!((encode(step, true), encode(f32::from_bits(step.to_bits() - 1), true)), (k as u8 + 1, k as u8));
+            for v in [step, step.next_down()] {
+                let first = buckets()[(v * BUCKETS as f32) as usize];
+                assert_eq!(first + u8::from(steps()[usize::from(first).min(254)] <= v), encode(v, true));
+            }
         }
         let gamma = |v: f64| if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
         assert!((0..=1 << 20).map(|i| i as f32 / (1 << 20) as f32).all(|v| encode(v, true) == (gamma(v as f64) * 255.0 + 0.5) as u8));

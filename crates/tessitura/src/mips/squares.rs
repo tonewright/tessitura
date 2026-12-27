@@ -4,13 +4,27 @@
 use super::{Fold, Rule};
 use crate::light::Encoder;
 
+#[cfg(target_arch = "x86_64")]
+mod avx2;
+
 type Square<'a> = ([&'a [u8; 4]; 4], &'a mut [u8; 4]);
 
 impl Fold {
     // A rule at a time over a whole row, so that each is a plain loop a compiler gives to a vector unit; the texels are
     // `folded`'s own, whose sums are taken in the same order.
+    #[allow(unsafe_code)]
     pub(super) fn squares(&self, top: &[u8], under: &[u8], out: &mut [[u8; 4]]) {
         let (top, under) = (top.as_chunks::<8>().0, under.as_chunks::<8>().0);
+        #[cfg(target_arch = "x86_64")]
+        if crate::avx2::had() {
+            // SAFETY: the processor has AVX2, which is all the call asks for.
+            let made = unsafe { avx2::squares(self, top, under, out) };
+            return self.plain(&top[made..], &under[made..], &mut out[made..]);
+        }
+        self.plain(top, under, out);
+    }
+
+    pub(super) fn plain(&self, top: &[[u8; 8]], under: &[[u8; 8]], out: &mut [[u8; 4]]) {
         let has = |rule: fn(&Rule) -> bool| self.rules.channels.iter().any(rule);
         for ((out, a), b) in out.iter_mut().zip(top).zip(under) {
             *out = std::array::from_fn(|c| ((u16::from(a[c]) + u16::from(a[c + 4]) + u16::from(b[c]) + u16::from(b[c + 4]) + 2) >> 2) as u8);

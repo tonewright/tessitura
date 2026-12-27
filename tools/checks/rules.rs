@@ -19,7 +19,7 @@ fn the_repository_holds_its_rules() {
 
 #[test]
 fn unsafe_code_is_the_kernels_the_calls_into_them_and_the_allocation_of_an_image_alone() {
-    let held = ["avx2.rs", "bc7.rs", "bc7/tests.rs", "blocks.rs", "floats.rs", "image.rs"].map(|file| format!("crates/tessitura/src/{file}"));
+    let held = ["avx2.rs", "bc7.rs", "bc7/tests.rs", "blocks.rs", "floats.rs", "image.rs", "mips/squares.rs"].map(|file| format!("crates/tessitura/src/{file}"));
     let repo = HOUSE.read();
     let elsewhere: Vec<&str> = repo.files(&[".rs"]).filter(|(at, text)| text.contains("unsafe ") && !held.iter().any(|one| one == at) && *at != "tools/checks/rules.rs").map(|(at, _)| at).collect();
     assert!(elsewhere.is_empty(), "{elsewhere:?}");

@@ -172,8 +172,18 @@ fn a_glance_at_a_chainless_texture_reads_a_spread_of_it_in_its_shape() {
 
 #[test]
 fn a_level_is_every_square_above_it_folded_by_each_rule() {
-    let few: Vec<u8> = crate::tests::noise(62 * 34 * 4).iter().enumerate().map(|(at, v)| if at % 16 < 8 { v % 3 } else { *v }).collect();
+    // Noise, few values beside it, and texels all alike but here and there: white, then none.
+    let few: Vec<u8> = crate::tests::noise(62 * 34 * 4).iter().enumerate().map(|(at, v)| match at / 512 {
+        4 | 5 if at % 111 > 3 => 255,
+        6 | 7 if at % 111 > 3 => 0,
+        _ if at % 16 < 8 => v % 3,
+        _ => *v,
+    }).collect();
     for channels in [
+        [Rule::Average; 4],
+        [Rule::Majority; 4],
+        [Rule::Linear, Rule::Linear, Rule::Linear, Rule::Opacity],
+        [Rule::Normal, Rule::Normal, Rule::Linear, Rule::Average],
         [Rule::Average, Rule::Linear, Rule::Majority, Rule::Coverage(1)],
         [Rule::Linear, Rule::Average, Rule::Majority, Rule::Opacity],
         [Rule::Normal, Rule::Majority, Rule::Normal, Rule::Normal],
@@ -185,6 +195,12 @@ fn a_level_is_every_square_above_it_folded_by_each_rule() {
             for (at, got) in level.pixels().enumerate() {
                 let (texels, count) = footprint(above.view(), at % level.width as usize, at / level.width as usize);
                 assert_eq!(got, fold.texel(&texels[..count]), "{channels:?} {width}x{height} at {at}");
+            }
+            for (y, row) in level.rgba.chunks_exact(level.width as usize * 4).enumerate().filter(|_| width == 62) {
+                let line = |y: usize| above.rgba[y * 62 * 4..][..62 * 4].as_chunks::<8>().0;
+                let mut plain = [[0; 4]; 31];
+                fold.plain(line(2 * y), line(2 * y + 1), &mut plain);
+                assert_eq!(plain.as_flattened(), row, "{channels:?} by the plain twin, row {y}");
             }
             if !channels.contains(&Rule::Coverage(1)) && level.width > 2 && level.height > 2 {
                 let rect = Rect { x: 1, y: 1, width: level.width - 1, height: level.height - 1 };
