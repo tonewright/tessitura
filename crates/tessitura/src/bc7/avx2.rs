@@ -54,19 +54,25 @@ const TURNED: [i32; 4] = [0x0302_0100, 0x0002_0103, 0x0102_0300, 0x0203_0100];
 pub(super) fn row(blocks: &[[u8; 16]], out: &mut [u8], pitch: usize) {
     let [first, second, third, fourth] = lines(out, pitch);
     assert!([first.len(), second.len(), third.len(), fourth.len()].iter().all(|room| *room >= blocks.len()));
+    // Most blocks of a game's texture are the one on their left again. A block of no bits is no mode's, and black.
+    let (mut left, mut texels) = (0, (_mm256_setzero_si256(), _mm256_setzero_si256()));
     for ((((block, a), b), c), d) in blocks.iter().zip(first).zip(second).zip(third).zip(fourth) {
         let bits = u128::from_le_bytes(*block);
-        let (top, low) = match block[0].trailing_zeros() {
-            0 => decoded::<0>(bits),
-            1 => decoded::<1>(bits),
-            2 => decoded::<2>(bits),
-            3 => decoded::<3>(bits),
-            4 => decoded::<4>(bits),
-            5 => decoded::<5>(bits),
-            6 => decoded::<6>(bits),
-            7 => decoded::<7>(bits),
-            _ => (_mm256_setzero_si256(), _mm256_setzero_si256()),
-        };
+        if bits != left {
+            left = bits;
+            texels = match block[0].trailing_zeros() {
+                0 => decoded::<0>(bits),
+                1 => decoded::<1>(bits),
+                2 => decoded::<2>(bits),
+                3 => decoded::<3>(bits),
+                4 => decoded::<4>(bits),
+                5 => decoded::<5>(bits),
+                6 => decoded::<6>(bits),
+                7 => decoded::<7>(bits),
+                _ => (_mm256_setzero_si256(), _mm256_setzero_si256()),
+            };
+        }
+        let (top, low) = texels;
         stored(a, _mm256_castsi256_si128(top));
         stored(b, _mm256_extracti128_si256::<1>(top));
         stored(c, _mm256_castsi256_si128(low));

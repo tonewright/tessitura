@@ -6,7 +6,7 @@
 use crate::tests::noise;
 
 #[test]
-fn the_fast_kernel_gives_the_plain_ones_texels_in_every_mode_and_for_a_block_of_none() {
+fn the_fast_kernel_gives_the_plain_ones_texels_in_every_mode_for_a_block_of_none_and_for_one_met_again() {
     if !std::arch::is_x86_feature_detected!("avx2") {
         return;
     }
@@ -15,6 +15,13 @@ fn the_fast_kernel_gives_the_plain_ones_texels_in_every_mode_and_for_a_block_of_
     for (at, block) in blocks.as_chunks_mut::<16>().0.iter_mut().enumerate() {
         let mode = at % 9;
         block[0] = if mode == 8 { 0 } else { (block[0] | 1) << mode };
+        // A block of no mode has bits past its first byte or none at all.
+        *block = if at % 27 == 8 { [0; 16] } else { *block };
+    }
+    for at in (5..blocks.len() / 16).step_by(5) {
+        blocks.copy_within(at * 16 - 16..at * 16, at * 16);
+        // Or all but a bit of it, which may be any.
+        blocks[at * 16 + at / 10 % 16] ^= if at % 2 == 0 { 1 << (at / 160 % 8) } else { 0 };
     }
     for row in blocks.as_chunks::<16>().0.as_chunks::<ACROSS>().0 {
         let pitch = ACROSS * 16 + 8;
