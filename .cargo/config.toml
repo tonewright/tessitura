@@ -1,6 +1,2 @@
-# Metronome is private: Git holds the access to it, and Cargo's own client would not ask it.
-[net]
-git-fetch-with-cli = true
-
 [target.x86_64-pc-windows-msvc]
 linker = "rust-lld"

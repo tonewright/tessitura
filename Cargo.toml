@@ -1,9 +1,8 @@
 [workspace]
 resolver = "2"
 members = ["crates/*", "tools/*"]
-# The first is built by a nightly alone, with a sanitizer; the second links Metronome, which is private; the third links
-# the crates it times Tessitura beside.
-exclude = ["tools/fuzz", "tools/checks", "tools/rivals"]
+# The first needs a nightly toolchain, and the second links the decoders it measures.
+exclude = ["tools/fuzz", "tools/rivals"]
 
 [workspace.package]
 version = "0.1.0"
@@ -39,6 +38,10 @@ zune-jpeg = { version = "=0.5.15", default-features = false, features = ["std"] 
 dxgi-family = { path = "crates/dxgi-family" }
 tessitura = { path = "crates/tessitura" }
 tessitura-encode = { path = "crates/tessitura-encode" }
+spoilt = { path = "tools/spoilt" }
+
+metronome = { git = "https://github.com/tonewright/metronome", rev = "9c990b90a5260fbec908e2073dd98dbd5a8652a8" }
+spoiling = { git = "https://github.com/tonewright/metronome", rev = "9c990b90a5260fbec908e2073dd98dbd5a8652a8" }
 
 # A test decodes and encodes whole levels.
 [profile.dev]

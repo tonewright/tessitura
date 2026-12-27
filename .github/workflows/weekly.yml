@@ -1,0 +1,53 @@
+name: Weekly
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * 1"
+
+permissions:
+  contents: read
+
+env:
+  NIGHTLY: nightly-2026-10-05
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: cargo test --locked --workspace --all-features
+
+  advisories:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@3328af5eba544895bc817bd4df6191f8fe3e88b6
+        with:
+          tool: cargo-deny
+      - run: cargo deny --locked check advisories
+
+  fuzz:
+    strategy:
+      fail-fast: false
+      matrix:
+        reader: [dds, levels, picture]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install $NIGHTLY --profile minimal
+      - uses: taiki-e/install-action@3328af5eba544895bc817bd4df6191f8fe3e88b6
+        with:
+          tool: cargo-fuzz
+      - run: cargo run --locked -p spoilt --example seeds -- tools/fuzz/corpus
+      - run: cargo +$NIGHTLY fuzz run --target x86_64-unknown-linux-gnu --fuzz-dir tools/fuzz ${{ matrix.reader }} -- -malloc_limit_mb=600 -timeout=10 -max_total_time=900

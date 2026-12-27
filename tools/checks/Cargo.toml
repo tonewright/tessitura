@@ -1,18 +1,21 @@
 [package]
 name = "checks"
-version = "0.0.0"
-edition = "2021"
-description = "The rules of CLAUDE.md a machine can hold, and every reader held to files spoilt at random, by Metronome"
-license = "GPL-3.0-or-later"
-publish = false
+version.workspace = true
+edition.workspace = true
+description = "Checks the rules of CLAUDE.md that a machine can check, and runs every reader on damaged files, with Metronome"
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 
-[workspace]
+[lints]
+workspace = true
 
 [dev-dependencies]
-metronome = { git = "https://github.com/tonewright/metronome", rev = "1ccb1468608e3b721d56a9774759d2e5586076bf" }
-spoiling = { git = "https://github.com/tonewright/metronome", rev = "1ccb1468608e3b721d56a9774759d2e5586076bf" }
-spoilt = { path = "../spoilt" }
-tessitura = { path = "../../crates/tessitura" }
+metronome.workspace = true
+spoiling.workspace = true
+spoilt.workspace = true
+tessitura.workspace = true
 
 [[test]]
 name = "rules"
@@ -21,6 +24,3 @@ path = "rules.rs"
 [[test]]
 name = "spoilt"
 path = "spoilt.rs"
-
-[profile.dev]
-opt-level = 1
