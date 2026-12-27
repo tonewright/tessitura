@@ -1,0 +1,15 @@
+name: Suggest something
+description: A format Tessitura should read, or an interface that is hard to use
+body:
+  - type: textarea
+    id: job
+    attributes:
+      label: What you want to do
+      description: The task, and how you do it today.
+    validations:
+      required: true
+  - type: textarea
+    id: format
+    attributes:
+      label: The format
+      description: For a format Tessitura does not read, its specification and a tool that reads it. Attach only files you made yourself.

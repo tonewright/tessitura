@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="476" viewBox="0 0 1040 476" role="img" aria-labelledby="title description">
+<title id="title">Decoding speed on one thread</title>
+<desc id="description">Millions of texels a second. BC1: Tessitura 3,230, dds 0.2.0 1,170, bcdec_rs 0.2 1,480. BC3: Tessitura 2,970, dds 0.2.0 780, bcdec_rs 0.2 1,070. BC5: Tessitura 2,860, dds 0.2.0 720. BC6H: Tessitura 710, dds 0.2.0 160. BC7: Tessitura 1,810, dds 0.2.0 850, bcdec_rs 0.2 230.</desc>
+<rect width="1040" height="476" rx="14" fill="#f8fafc"/>
+<g font-family="Segoe UI, Arial, sans-serif">
+<text x="28" y="40" text-anchor="start" font-size="22" fill="#162638" font-weight="700">Decoding speed, one thread</text>
+<text x="28" y="68" text-anchor="start" font-size="16" fill="#485e72" font-weight="400">Millions of texels a second, higher is better</text>
+<rect x="590" y="25" width="16" height="16" rx="3" fill="#2855ad"/>
+<text x="614" y="39" text-anchor="start" font-size="17" fill="#162638" font-weight="600">Tessitura</text>
+<rect x="740" y="25" width="16" height="16" rx="3" fill="#bb491a"/>
+<text x="764" y="39" text-anchor="start" font-size="17" fill="#162638" font-weight="600">dds 0.2.0</text>
+<rect x="890" y="25" width="16" height="16" rx="3" fill="#00906f"/>
+<text x="914" y="39" text-anchor="start" font-size="17" fill="#162638" font-weight="600">bcdec_rs 0.2</text>
+<path d="M118 100V456" stroke="#8192a3"/>
+<text x="28" y="147" text-anchor="start" font-size="18" fill="#162638" font-weight="600">BC1</text>
+<path d="M118 112h752.7q4 0 4 4v10q0 4 -4 4h-752.7z" fill="#2855ad"/>
+<text x="884.743" y="126" text-anchor="start" font-size="15" fill="#162638" font-weight="600">3,230</text>
+<path d="M118 132h270.1q4 0 4 4v10q0 4 -4 4h-270.1z" fill="#bb491a"/>
+<text x="402.114" y="146" text-anchor="start" font-size="15" fill="#162638" font-weight="400">1,170</text>
+<path d="M118 152h342.7q4 0 4 4v10q0 4 -4 4h-342.7z" fill="#00906f"/>
+<text x="474.743" y="166" text-anchor="start" font-size="15" fill="#162638" font-weight="400">1,480</text>
+<text x="28" y="227" text-anchor="start" font-size="18" fill="#162638" font-weight="600">BC3</text>
+<path d="M118 192h691.8q4 0 4 4v10q0 4 -4 4h-691.8z" fill="#2855ad"/>
+<text x="823.829" y="206" text-anchor="start" font-size="15" fill="#162638" font-weight="600">2,970</text>
+<path d="M118 212h178.7q4 0 4 4v10q0 4 -4 4h-178.7z" fill="#bb491a"/>
+<text x="310.743" y="226" text-anchor="start" font-size="15" fill="#162638" font-weight="400">780</text>
+<path d="M118 232h246.7q4 0 4 4v10q0 4 -4 4h-246.7z" fill="#00906f"/>
+<text x="378.686" y="246" text-anchor="start" font-size="15" fill="#162638" font-weight="400">1,070</text>
+<text x="28" y="297" text-anchor="start" font-size="18" fill="#162638" font-weight="600">BC5</text>
+<path d="M118 272h666.1q4 0 4 4v10q0 4 -4 4h-666.1z" fill="#2855ad"/>
+<text x="798.057" y="286" text-anchor="start" font-size="15" fill="#162638" font-weight="600">2,860</text>
+<path d="M118 292h164.7q4 0 4 4v10q0 4 -4 4h-164.7z" fill="#bb491a"/>
+<text x="296.686" y="306" text-anchor="start" font-size="15" fill="#162638" font-weight="400">720</text>
+<text x="28" y="357" text-anchor="start" font-size="18" fill="#162638" font-weight="600">BC6H</text>
+<path d="M118 332h162.3q4 0 4 4v10q0 4 -4 4h-162.3z" fill="#2855ad"/>
+<text x="294.343" y="346" text-anchor="start" font-size="15" fill="#162638" font-weight="600">710</text>
+<path d="M118 352h33.5q4 0 4 4v10q0 4 -4 4h-33.5z" fill="#bb491a"/>
+<text x="165.486" y="366" text-anchor="start" font-size="15" fill="#162638" font-weight="400">160</text>
+<text x="28" y="427" text-anchor="start" font-size="18" fill="#162638" font-weight="600">BC7</text>
+<path d="M118 392h420.1q4 0 4 4v10q0 4 -4 4h-420.1z" fill="#2855ad"/>
+<text x="552.057" y="406" text-anchor="start" font-size="15" fill="#162638" font-weight="600">1,810</text>
+<path d="M118 412h195.1q4 0 4 4v10q0 4 -4 4h-195.1z" fill="#bb491a"/>
+<text x="327.143" y="426" text-anchor="start" font-size="15" fill="#162638" font-weight="400">850</text>
+<path d="M118 432h49.9q4 0 4 4v10q0 4 -4 4h-49.9z" fill="#00906f"/>
+<text x="181.886" y="446" text-anchor="start" font-size="15" fill="#162638" font-weight="400">230</text>
+</g>
+</svg>

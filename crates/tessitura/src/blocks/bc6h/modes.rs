@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Where a BC6H block keeps the bits of its ends, as the format's specification lists them.
+//! Where a BC6H block keeps the bits of its ends, as the format's specification lists them. Taken from
+//! `bcdec_rs`; see NOTICES.md.
 
 /// How a block of one mode is laid out.
 pub(super) struct Mode {

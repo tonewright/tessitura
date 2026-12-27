@@ -3,9 +3,7 @@
 
 /// IEEE 754 half to single, as an R16_FLOAT element stores it.
 ///
-/// The subnormal case is done in float arithmetic rather than by shifting an
-/// exponent into place: that is where hand-rolled conversions go wrong, and
-/// none of this is hot enough to earn the risk.
+/// Every half has an exact single, subnormal ones included.
 pub fn half(bits: u16) -> f32 {
     let sign = if bits & 0x8000 != 0 { -1.0f32 } else { 1.0 };
     let exponent = ((bits >> 10) & 0x1f) as i32;

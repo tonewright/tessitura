@@ -53,7 +53,7 @@ pub fn dxgi_named(name: &str) -> Option<u32> {
     NAMES.iter().position(|named| named.eq_ignore_ascii_case(name)).map(|at| at as u32)
 }
 
-/// The format a table names: its name without its `DXGI_FORMAT_` prefix, in capitals.
+/// The number of a name in [`NAMES`], matched exactly.
 pub fn format_tabled(name: &str) -> Option<u32> {
     NAMES.iter().position(|named| *named == name).map(|at| at as u32)
 }

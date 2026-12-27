@@ -14,10 +14,9 @@ pub(crate) struct Coded {
     pub inexact: bool,
 }
 
-/// BC7 blocks already encoded, by the texels each holds and the target it was encoded into: a block met again in a later
-/// [`encode_levels`](crate::encode_levels) with this memo takes the bytes it was given, which are the bytes encoding it
-/// again gives, as every block is encoded alone. The other formats encode sooner than they are looked up, and leave it
-/// empty.
+/// Remembers encoded BC7 blocks between calls of [`encode_levels`](crate::encode_levels). A block met again gives the same
+/// bytes as encoding it would, in less time. It only grows, by 100 to 200 bytes for each different block. Other
+/// formats encode faster than a block is looked up, and do not use it.
 #[derive(Default)]
 pub struct Memo {
     targets: Vec<(Target, FxHashMap<Key, Coded>)>,

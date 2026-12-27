@@ -1,15 +1,14 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The threads a texture is worked on by, which are the caller's: the work is cut into bands, and each thread the caller
-//! lends takes them one at a time until none is left.
+//! The threads that work on a texture. The work is cut into bands, and each thread takes one at a time until none is left.
 
 use std::sync::{Mutex, PoisonError};
 
-/// The threads a caller lends.
+/// The threads to work on. Implement it to use your own.
 pub trait Runner: Sync {
-    /// Runs `work` on this thread and on as many others as it likes, `most` in all being of use, and returns once every
-    /// call has: whichever call finds a band left takes it.
+    /// Calls `work` on this thread and, if you like, on others at the same time. Returns when every call has returned. Each
+    /// call does pieces of the work until none is left, so one call is enough, and more than `most` are no use.
     fn run(&self, most: usize, work: &(dyn Fn() + Sync));
 }
 

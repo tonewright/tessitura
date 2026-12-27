@@ -2,7 +2,7 @@
 name = "tessitura"
 version.workspace = true
 edition.workspace = true
-description = "A texture's bytes read into texels and back: DDS files, PNG and JPEG, the formats a GPU samples, and the levels below an image"
+description = "Decode game textures: DDS files, BC1 to BC7 and plain formats, with mip levels and thumbnails"
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
@@ -13,13 +13,12 @@ workspace = true
 
 [features]
 default = ["rayon"]
-# `Pool`, and the forms that return a new image on the rayon pool they are called in; without it they work on the caller's
-# thread alone.
+# `Pool`, and rayon's threads for the functions that take no `Runner`. Without it they use the current thread.
 rayon = ["dep:rayon"]
 
 [dependencies]
 dxgi-family.workspace = true
-# Every block format decoded as a GPU rounds, and BC7's plain version, which the kernel is held to.
+# The plain block decoders, which the fast ones are tested against.
 bcdec_rs.workspace = true
 rayon = { workspace = true, optional = true }
 thiserror.workspace = true

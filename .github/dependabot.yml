@@ -1,0 +1,15 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directories: ["/", "/tools/fuzz"]
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    ignore:
+      # Held to one version, as another decodes a JPEG to other texels.
+      - dependency-name: zune-core
+      - dependency-name: zune-jpeg
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly

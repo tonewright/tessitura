@@ -59,14 +59,14 @@ pub struct Encoded {
     pub inexact: usize,
 }
 
-/// One level: a surface whose sides are not whole blocks is padded by repeating its last row and column.
+/// Encodes one level. If a side is not a multiple of 4, its last row or column is repeated to fill the blocks.
 pub fn encode(image: &Image, target: Target) -> Result<Encoded, Refusal> {
     encode_levels(&[(image, target)], None).map(|mut levels| levels.remove(0))
 }
 
-/// Several levels, each as [`encode`] gives it: for BC7 sooner than one after another, as a small level alone keeps few
-/// threads busy. Each BC7 block `memo` holds is taken from it, and each new one kept in it for a later call. One level
-/// refused refuses all.
+/// Encodes several levels, each with the bytes [`encode`] gives. For BC7 this is faster than one call for each, as a small
+/// level cannot keep every core busy. With a `memo`, BC7 blocks it holds are taken from it and new ones are added. If
+/// one level fails, all do.
 pub fn encode_levels(levels: &[(&Image, Target)], memo: Option<&mut Memo>) -> Result<Vec<Encoded>, Refusal> {
     levels.iter().try_for_each(|(image, _)| check(image))?;
     let mut made: Vec<Encoded> = levels.iter().map(|(image, target)| Encoded { level: vec![0; target.format.bytes_for(image.width, image.height)], inexact: 0 }).collect();
@@ -77,13 +77,13 @@ pub fn encode_levels(levels: &[(&Image, Target)], memo: Option<&mut Memo>) -> Re
     Ok(made)
 }
 
-/// Encodes again, into `level`, every block `rect` touches, every other block keeping its bytes; how many blocks could
-/// not give back an exact channel exactly.
+/// Encodes the blocks that `rect` touches into `level`, and leaves the others as they are. Returns how many of them could
+/// not keep an exact channel exact.
 pub fn encode_region(image: &Image, target: Target, rect: Rect, level: &mut [u8]) -> Result<usize, Refusal> {
     encode_regions(image, target, &[rect], level)
 }
 
-/// [`encode_region`] over every rectangle of `rects` at once, a block several touch encoded once.
+/// [`encode_region`] for several rectangles at once. A block that several touch is encoded once.
 pub fn encode_regions(image: &Image, target: Target, rects: &[Rect], level: &mut [u8]) -> Result<usize, Refusal> {
     check(image)?;
     let work = Work::new(0, image, target, rects, level)?;

@@ -1,70 +1,66 @@
 # Contributing to Tessitura
 
-**Status:** built, 2026-12-25. The checks a change passes and how its commit is written.
-
-Read [the rules](CLAUDE.md) and [what is whose](docs/DESIGN.md#scope), then search [the index](DECISIONS.md) for the
-subject. Keep one change on a branch. For two at once use a worktree, each with its own `target`:
-`git worktree add -b <topic> ../tessitura-<topic>`.
+Bug reports, questions and fixes are welcome. Before a larger change, read [what belongs here](docs/DESIGN.md#scope) and
+open an issue. You need Rust, installed with rustup. On Linux you also need `g++`.
 
 ## Checks
 
-While working, run the narrow test: `cargo test --locked -p <crate> <words>`. Before a commit, all of these:
+While you work, run the tests of one crate, such as `cargo test --locked -p tessitura mips`. Before you open a pull
+request, run these:
 
-```
+```sh
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace --all-features
 cargo test --locked -p tessitura --no-default-features
 cargo doc --locked --workspace --all-features --no-deps
 ```
 
-- **A change of speed** is measured before and after ([BENCHMARKS](docs/BENCHMARKS.md)).
-- **A change a program would notice** has a line in the [CHANGELOG](CHANGELOG.md).
-- **A change of dependencies** also runs `cargo deny --locked check licenses advisories sources bans`.
+The tests include [the rules](CLAUDE.md) that a machine can check. Do not run `cargo fmt`: the code is formatted by hand.
 
-[The workflow](.github/workflows/check.yml) runs them on Windows, on Linux with an x86 and an ARM processor, and once a
-week on a Mac, and checks that Rust 1.88 still builds the crates.
+| If you change | Also |
+| :--- | :--- |
+| Speed | [measure it](docs/BENCHMARKS.md#measure-it-yourself) before and after |
+| The texels a decoder gives | say which differ and why, and raise `tessitura::READING` |
+| A reader | [fuzz it](#fuzzing) |
+| Something a program would notice | add a line to the [changelog](CHANGELOG.md) |
+| A dependency | `cargo install cargo-deny`, then `cargo deny --locked check licenses advisories sources bans` |
 
-One more check needs [Metronome](https://github.com/tonewright/metronome), which is private for now: the rules our
-repositories share, and every reader given files spoilt at random. It is a workspace of its own, so nothing above asks
-for it, and whoever takes your change runs it:
+[CI](.github/workflows/check.yml) runs the checks on Windows, on Linux with x86 and ARM, and with Rust 1.88.
+[A weekly run](.github/workflows/weekly.yml) adds macOS and fuzzing.
 
-```
-cargo test --locked --manifest-path tools/checks/Cargo.toml
-```
-
-CI reads Metronome through the Tonewright Dependencies GitHub App, by the variable `DEPENDENCIES_APP_CLIENT_ID` and the
-secret `DEPENDENCIES_APP_PRIVATE_KEY`.
+Use pictures you made yourself. Do not commit a game's files or a path from your machine.
 
 ## Fuzzing
 
-`tools/spoilt` holds each reader as a function over any bytes, and `tools/fuzz` a fuzz target for each. A change to a
-reader is fuzzed for some minutes before its commit. It needs Linux (WSL will do), a nightly and `cargo-fuzz`:
+`tools/spoilt` has a function for each reader that takes any bytes, and `tools/fuzz` has a fuzz target for each. Fuzz a
+reader you changed for a few minutes. This needs Linux or WSL, a nightly toolchain and `cargo-fuzz`. If you cannot run it,
+say so in the pull request, and a maintainer will.
 
-```
-cargo run -p spoilt --example seeds -- tools/fuzz/corpus
-cargo +nightly fuzz run --fuzz-dir tools/fuzz <reader> -- -malloc_limit_mb=600 -timeout=10
+```sh
+cargo run --locked -p spoilt --example seeds -- tools/fuzz/corpus
+cargo +nightly fuzz run --target x86_64-unknown-linux-gnu --fuzz-dir tools/fuzz <reader> -- -malloc_limit_mb=600 -timeout=10
 ```
 
-What it finds becomes a case in the reader's own tests; its corpus is not committed.
+The readers are `dds`, `levels` and `picture`. Turn what the fuzzer finds into a test of that reader. Do not commit the
+corpus.
 
 ## Commits
 
-One commit holds one whole change with its tests and docs. Its subject is a Conventional Commit of at most 72
-characters: `type(scope): what is now true`. The type is `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`,
-`ci`, `chore` or `revert`; the scope is a crate without its `tessitura-` or a doc's name, lowercased, and may be left out.
-Never `!`.
+One commit holds one whole change, with its tests and docs. The subject is a [Conventional
+Commit](https://www.conventionalcommits.org) of at most 72 characters: `type(scope): what is now true`. The type is `feat`,
+`fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore` or `revert`. The scope is a crate without its
+`tessitura-`, or a doc, in lower case; it can be left out. Do not use `!`.
 
-The body says the cause, the numbers, which texels differ and why, and what was left out. Then the trailers:
+The body gives the cause, the times before and after if speed is the point, which texels differ, and what was left out. The
+trailers follow:
 
-| Trailer | On |
+| Trailer | When |
 | :--- | :--- |
-| `Release-note` | a `feat`, `fix` or `perf` a host would notice: one sentence of at most 140 characters, or `none` before the first release |
-| `Issue`, `Regressed-by` | a change that answers one |
-| `Reviewed` | every commit, last: the reviews that took place, and only those |
+| `Release-note` | on a `feat`, `fix` or `perf` that a program would notice: one sentence of at most 140 characters. Until the first release, write `none` |
+| `Issue`, `Regressed-by` | when the commit answers one |
+| `Reviewed` | on every commit on `main`, last: the reviews that took place. The maintainer who merges it adds this |
 
-No attribution lines.
+Do not add lines that credit a tool.
 
-## Licence
-
-A contribution is under [GPL-3.0-or-later](LICENSE). Code derived from elsewhere keeps its notices, and
-[NOTICES](NOTICES.md) names the project, its licence and what was taken.
+A contribution is under [GPL-3.0-or-later](LICENSE). If you bring in code from elsewhere, keep its notices and name it in
+[NOTICES](NOTICES.md).

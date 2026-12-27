@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The levels below an image, each half the one above: sides halved and rounded down, an odd last row or column
-//! folded into the last, each channel carried down by its own rule.
+//! Mip levels and thumbnails. Each level is half the one above, rounded down. An odd last row or column is averaged into
+//! the last one of the level below. Each channel follows its own [`Rule`].
 //!
 //! ```
 //! use tessitura::mips::{chain, Rule, Rules};
@@ -33,19 +33,17 @@ pub enum Rule {
     Average,
     /// Averaged in linear light: a colour stored gamma-encoded.
     Linear,
-    /// The value most of the texels above hold: a category, never blended into a value nobody wrote.
+    /// The commonest value, never a mix. For index maps and categories.
     Majority,
     /// One axis of a tangent-space normal stored as `v * 2 - 1`; the first two such channels are averaged as vectors
     /// and renormalised.
     Normal,
-    /// Opacity a pass tests against this value: averaged, then scaled so the share of texels at or above it stays the
-    /// top level's.
+    /// Alpha tested against this value. Keeps the share of texels that pass, as the top level has it.
     Coverage(u8),
-    /// How much of the texel shows: averaged, and every averaged channel weighted by it, the plain mean where nothing
-    /// shows.
+    /// Blended alpha. Averaged, and the averaged channels are weighted by it, so hidden colours do not bleed in.
     Opacity,
-    /// Alpha a pass keeps only at 255 and discards below, as a cut-out mask holds it: folded as the share of
-    /// kept texels, which [`finished`] sets to 255 or 0 as a level is stored.
+    /// Alpha that is either 0 or 255. Keeps the share of visible texels, and stays 0 or 255 once a level is [`finished`], as
+    /// [`chain`] leaves it.
     Cut,
 }
 
@@ -56,13 +54,13 @@ pub struct Rules {
     pub channels: [Rule; 4],
 }
 
-/// A DDS file as a small picture: its smallest level at least `side` texels on its shorter side, or, where the file holds
-/// no level under twice that, one [`reduced`] from it, colour in the light its format stores.
+/// A thumbnail of a DDS file, from `side` to under twice `side` texels on its shorter side. It is a level of the file where
+/// one fits, else the smallest larger one [`reduced`]. A texture smaller than `side` keeps its size.
 pub fn small(dds: &[u8], side: u32) -> Result<Image, Refusal> {
     small_read(&Header::read(dds)?, side, |range| dds.get(range))
 }
 
-/// [`small`] of a file whose header is read, its bytes through `fetch`, which is asked for the one level it decodes.
+/// [`small`], reading only the level it needs. `fetch` is given a range of the file and returns its bytes.
 pub fn small_read<B: AsRef<[u8]>>(header: &Header, side: u32, fetch: impl FnOnce(Range<usize>) -> Option<B>) -> Result<Image, Refusal> {
     let mip = header.smallest_at_least(side);
     let range = header.range_of(mip)?;
@@ -95,15 +93,14 @@ pub fn down_to(image: Image, srgb: bool, side: u32) -> Image {
     chain(image.view(), &picture_rules(srgb), count).pop().unwrap_or(image)
 }
 
-/// The rules a picture is halved by: colour in linear light where `srgb` and as stored otherwise, alpha as stored.
+/// The usual rules for a colour picture: colour averaged in linear light if `srgb`, else as stored, and alpha as stored.
 pub fn picture_rules(srgb: bool) -> Rules {
     let colour = if srgb { Rule::Linear } else { Rule::Average };
     Rules { channels: [colour, colour, colour, Rule::Average] }
 }
 
-/// A DDS file's look at [`small`]'s size, its byte ranges read through `fetch`: the smallest level at least `side`
-/// texels on its shorter side, or, where the file holds no level under twice that, block rows and columns spread evenly
-/// over the level, so a chainless 8192² one reads megabytes, not all of it. Coarser than [`small`].
+/// A quicker, coarser [`small`] that reads less of the file. If no level is small enough, it takes rows and columns of
+/// blocks spread over the smallest one that is large enough. `fetch` is given ranges of the file and returns their bytes.
 pub fn glance(header: &Header, side: u32, mut fetch: impl FnMut(Range<usize>) -> Option<Vec<u8>>) -> Result<Image, Refusal> {
     let mip = header.smallest_at_least(side);
     let (width, height) = header.size_of(mip);
@@ -122,8 +119,8 @@ pub fn glance(header: &Header, side: u32, mut fetch: impl FnMut(Range<usize>) ->
     crate::decode_sample(header, &sample, &bytes)
 }
 
-/// The levels below `top`, each half the one above, until `count` levels in all, `top` counted; each [`finished`], a
-/// [`Rule::Cut`] channel folded from the shares of the level above, `top`'s read as shares.
+/// Makes the mip levels below `top`, largest first, down to 1×1. `count` limits the number of levels, `top` included; pass
+/// `u32::MAX` for all of them.
 pub fn chain(top: View, rules: &Rules, count: u32) -> Vec<Image> {
     let cuts = rules.channels.contains(&Rule::Cut);
     let (mut levels, mut shares): (Vec<Image>, Vec<Image>) = (Vec::new(), Vec::new());

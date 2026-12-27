@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The PNG and JPEG files a texture is made from, decoded to its top level: one channel where the file holds one, else
-//! RGBA. Nothing here resamples or corrects a colour.
+//! PNG and JPEG files, decoded as sources for a texture: one channel if the file holds one, else RGBA. Nothing here resizes
+//! a picture or corrects its colour.
 
 /// The image formats read here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,8 +115,8 @@ fn states_srgb(info: &png::Info) -> bool {
     info.bit_depth != png::BitDepth::Sixteen && (info.srgb.is_some() || info.gama_chunk.is_some_and(|gamma| gamma.into_scaled() == 45455))
 }
 
-/// The image `bytes` decoded to one channel or to RGBA, as its shape says, a few bytes able to describe one of
-/// [`LARGEST_SIDE`] a side: a caller with less room asks [`shape_of`] first. Rows of [`Shape::row_pitch`] bytes.
+/// Decodes to one channel or to RGBA, as [`Shape::grey`] says, in rows of [`Shape::row_pitch`] bytes. A small file can
+/// describe a picture of [`LARGEST_SIDE`] a side, so check [`shape_of`] first if memory is short.
 pub fn pixels_of(kind: Kind, bytes: &[u8]) -> Result<Vec<u8>, Refusal> {
     let shape = shape_of(kind, bytes)?;
     let want = shape.row_pitch() as usize * shape.height as usize;

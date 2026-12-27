@@ -1,15 +1,13 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A texture's bytes read into texels, and texels into a texture's bytes: DDS files, the PNG and JPEG a texture is made
-//! from, the formats a GPU samples, and the levels below an image.
+//! Decodes game textures: DDS files, BC1 to BC7 and plain formats, with mip levels and thumbnails. Also reads PNG and
+//! JPEG, as sources for a texture.
 //!
-//! It is handed bytes somebody else read, and nothing here opens a file. Work goes to the threads its caller lends
-//! ([`Runner`]) or, where a new image is returned, to the rayon pool it is called in, or to its caller's thread without the
-//! `rayon` feature. What a texture is for, and which
-//! picture it is, are its caller's.
+//! You pass bytes in, and nothing here opens a file. Decoding runs on the threads of the [`Runner`] you pass. Functions
+//! without one use rayon's current pool, or the current thread without the `rayon` feature.
 //!
-//! A file's top level, decoded:
+//! Decode a file's largest level:
 //!
 //! ```
 //! use tessitura::{decode, Dds, Refusal};
@@ -22,8 +20,7 @@
 //! # Ok::<(), Refusal>(())
 //! ```
 //!
-//! Many files, one buffer kept between them, which is the larger half of the speed, as a new one's memory costs more to
-//! map than to fill:
+//! Decode many files into one buffer. A new buffer for each takes longer to set up than to fill:
 //!
 //! ```
 //! use tessitura::{Dds, InTurn, Refusal, ViewMut};
@@ -32,7 +29,7 @@
 //!     let mut texels = Vec::new();
 //!     for file in files {
 //!         let dds = Dds::read(file)?;
-//!         let level = dds.level(0)?; // refused where the file is shorter than it says, before room is made
+//!         let level = dds.level(0)?; // fails if the file is cut short, before any memory is reserved
 //!         let (width, height) = (dds.width(), dds.height());
 //!         texels.resize(width as usize * height as usize * 4, 0);
 //!         dds.format().decode_into(level, ViewMut::of(width, height, &mut texels), &InTurn)?;
@@ -77,8 +74,8 @@ pub use punch::{bc1_one_colour, bc1_punched};
 pub use runner::Pool;
 pub use runner::{InTurn, Runner};
 
-/// Which decoding this build makes: moved whenever a file decodes to other texels, so a cache of what
-/// was decoded, keyed on it, decodes again.
+/// The version of the decoded texels. It rises when a file decodes to different ones, so a cache can use it as a part
+/// of its key.
 pub const READING: u32 = 3;
 
 /// A decoded surface, eight bits a channel.
@@ -199,9 +196,7 @@ impl std::fmt::Display for Stated {
     }
 }
 
-/// A reason there is no image here.
-///
-/// Files come from interrupted downloads and hand conversions, so every one of these is met.
+/// Why a texture was not read, decoded or written.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum Refusal {
@@ -262,19 +257,13 @@ pub enum Refusal {
     },
 }
 
-/// Decode one mip of a texture to RGBA.
-///
-/// Prefer a small mip: a 4096² surface is 16 megapixels of work, and every
-/// question this crate answers is settled far below that.
-/// [`Dds::smallest_at_least`] picks one.
+/// Decodes mip level `mip` to RGBA. To save work, take a smaller level where it will do: [`Dds::smallest_at_least`] picks
+/// one.
 pub fn decode(dds: &Dds<'_>, mip: u32) -> Result<Image, Refusal> {
     decode_level(&dds.header, mip, dds.level(mip)?)
 }
 
-/// Decode a sample the caller has fetched, its ranges laid end to end.
-///
-/// The pieces are whole rows of storage, so stacking them is a surface in its
-/// own right and no seam has to be reasoned about.
+/// Decodes a [`Sample`] of a level, from the bytes of its ranges joined in order.
 pub fn decode_sample(header: &Header, sample: &Sample, bytes: &[u8]) -> Result<Image, Refusal> {
     // Narrowing before decoding rather than resizing after: the decode is the
     // expensive half, and columns thrown away afterwards were decoded for
@@ -283,10 +272,8 @@ pub fn decode_sample(header: &Header, sample: &Sample, bytes: &[u8]) -> Result<I
     decode_surface(header.format, sample.width, sample.height, &narrowed)
 }
 
-/// Decode one mip whose bytes the caller has fetched by itself.
-///
-/// The seam that lets an adapter seek: the header says where the mip is, and
-/// this turns that slice into pixels without ever seeing the rest of the file.
+/// Decodes mip level `mip` from its bytes alone. [`Header::range_of`] says where in the file they are, so you need not read
+/// the rest.
 pub fn decode_level(header: &Header, mip: u32, bytes: &[u8]) -> Result<Image, Refusal> {
     let (width, height) = header.size_of(mip);
     decode_surface(header.format, width, height, bytes)

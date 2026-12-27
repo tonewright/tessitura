@@ -7,9 +7,9 @@ use rayon::prelude::*;
 use crate::blocks::{check, encode, encode_regions, Encoded, Target};
 use crate::Refusal;
 
-/// One level encoded over `shipped`, a level of `target`'s format at the image's size: a block that decodes to the
-/// image's texels in the channels the format holds keeps its bytes, which no encoder gives back, and only the others are
-/// encoded.
+/// Encodes an edited image over `shipped`, the level it was decoded from, in `target`'s format and the image's size. A
+/// block whose texels did not change keeps its bytes, so it loses no quality. Only the others are encoded.
+/// A format without blocks is written anew.
 pub fn encode_over(image: &Image, target: Target, shipped: &[u8]) -> Result<Encoded, Refusal> {
     let (side, size) = target.format.unit();
     if side != 4 {

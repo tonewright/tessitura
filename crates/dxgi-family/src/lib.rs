@@ -1,10 +1,8 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A DXGI format's family: the typeless member it shares with its siblings, its sRGB and plain members, whether it is a
-//! depth format, what one element of it takes and the value a half-float one holds. Facts about Microsoft's numbering,
-//! so it depends on nothing, for the readers that compare formats without reading pixels, the decoders of a half, and
-//! the names files and clients read a format by.
+//! DXGI formats by name and number: the sRGB, plain and typeless members of each family, which are depth formats, how many
+//! bytes an element takes, and half-float conversion. It has no dependencies unless you turn on `serde`.
 
 mod element;
 mod half;
@@ -14,8 +12,8 @@ pub use element::Element;
 pub use half::{half, to_half};
 pub use names::{dxgi_named, format_name, format_number, format_tabled, NAMES};
 
-/// How an engine makes its textures: as Unreal makes them, a format with an sRGB twin as its family's typeless member and
-/// any other as it is stored, or each as it is stored, as Unity makes them.
+/// How an engine creates its textures on the GPU. Unreal creates a format that has an sRGB twin as its family's typeless
+/// member. Unity creates each texture in the format it is stored in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Made {
@@ -29,7 +27,7 @@ impl Made {
     /// Every way.
     pub const ALL: [Made; 2] = [Made::Typeless, Made::Stored];
 
-    /// The word a table spells it by.
+    /// Its name in text: `typeless` or `stored`.
     pub const fn word(self) -> &'static str {
         match self {
             Made::Typeless => "typeless",
@@ -201,12 +199,12 @@ pub fn signed_columns(dxgi: u32) -> u32 {
 
 const FAMILIES: [(u32, &str); 6] = [(71, "bc1"), (74, "bc2"), (77, "bc3"), (98, "bc7"), (28, "rgba8"), (87, "bgra8")];
 
-/// The word DXGI `format`'s family is written as; none for a format no picture is named in.
+/// A short name for the family of DXGI `format`: `bc1`, `bc2`, `bc3`, `bc7`, `rgba8` or `bgra8`. `None` for any other.
 pub fn family_word(format: u32) -> Option<&'static str> {
     FAMILIES.iter().find(|(member, _)| typeless(*member) == typeless(format)).map(|(_, word)| *word)
 }
 
-/// The typeless DXGI format of the family `word` names, ASCII case ignored; none for a word no family is written as.
+/// The typeless DXGI format of the family that [`family_word`] calls `word`, in any case.
 pub fn family_of_word(word: &str) -> Option<u32> {
     FAMILIES.iter().find(|(_, w)| w.eq_ignore_ascii_case(word)).map(|(member, _)| typeless(*member))
 }

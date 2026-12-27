@@ -1,20 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The DDS container: what format, how big, and where each mip starts.
-//!
-//! A 2D surface with a mip chain, a cube map's six of them, or an array's layers one by one. Of a volume the first slice
-//! of each level is read, and [`Header::depth`] says there are more.
-//!
-//! # The header comes apart from the pixels on purpose
-//!
-//! [`Header`] parses from the first 148 bytes and can then say where any mip
-//! lives. That matters more than it sounds: a caller wanting a 32² mip finds it last in the
-//! chain, and reading the whole file to reach it means 22 MB of I/O for a kilobyte of answer.
-//!
-//! So a caller holding a file reads the header, asks for [`Header::range_of`],
-//! seeks, and reads that. A caller holding the whole thing in memory already
-//! uses [`Dds`], which is the same thing with the bytes attached.
+//! DDS files: the format, the size, and where each mip level starts.
 
 use std::ops::Range;
 
@@ -72,10 +59,11 @@ impl Faces {
     }
 }
 
-/// What a DDS header says, without any of its pixels.
+/// What a DDS header says. The first 148 bytes of a file are enough to read one.
 ///
-/// Enough to decide which mip to want and where it is. The first 148 bytes of a
-/// file are enough to build one.
+/// [`Header::range_of`] then says where any mip level is, so a program that wants a small one need not read the rest of the
+/// file. With the whole file in memory, use [`Dds`]. Of a volume texture only the first slice is read, and
+/// [`Header::depth`] says how many there are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Header {
     /// Where the pixel data begins — 128, or 148 with a DX10 extension.
@@ -157,9 +145,7 @@ impl Sample {
 
     /// The ranges with the adjacent ones joined, in order.
     ///
-    /// A sample of every row is a list of ranges that touch, and a caller that
-    /// seeks to each pays a syscall pair per row for bytes it could have read
-    /// in one -- 64 of them for a surface already small enough to want whole.
+    /// Reading these takes fewer calls than one for each row.
     pub fn runs(&self) -> Vec<Range<usize>> {
         let mut out: Vec<Range<usize>> = Vec::with_capacity(self.ranges.len());
         for range in &self.ranges {
@@ -337,10 +323,8 @@ impl Header {
 
     /// A sample no wider than `at_most` pixels, as well as no taller.
     ///
-    /// The width is what the decode costs: sampling 32 rows of a 4096-wide
-    /// surface to make a 128px thumbnail decodes half a million pixels and
-    /// averages away thirty-one columns in every thirty-two. Asking for the
-    /// width up front decodes sixteen thousand instead.
+    /// This saves decoding: 32 rows of a surface 4096 wide are 131,072 pixels, of which a 128-pixel thumbnail needs
+    /// 4,096.
     pub fn sample_within(&self, mip: u32, rows: u32, at_most: u32) -> Result<Sample, Refusal> {
         let mut sample = self.sample(mip, rows)?;
         let (unit_width, _) = self.format.unit();
@@ -358,14 +342,8 @@ impl Header {
 
     /// A cheap, representative slice of one mip.
     ///
-    /// The mip chain is the obvious way to get a small version, and many files
-    /// ship a single surface with no chain at all, 4096² or 8192² of it.
-    ///
-    /// So it samples instead. A block format stores each 4×4 independently, so
-    /// whole *rows of blocks* lifted out and stacked are a valid surface of
-    /// their own — and rows are contiguous, so each is one read rather than a
-    /// scatter. Spread evenly, they see the whole texture rather than a corner
-    /// of it.
+    /// For a file with no small level. It takes whole rows of blocks, spread evenly over the level. Each row is one
+    /// read, and the rows stacked together decode as a surface of their own.
     pub fn sample(&self, mip: u32, rows: u32) -> Result<Sample, Refusal> {
         let whole = self.range_of(mip)?;
         let (width, height) = self.size_of(mip);
@@ -394,10 +372,7 @@ impl Header {
 
     /// The smallest mip at least `least` pixels on its shorter side.
     ///
-    /// A small picture wants a handful of blocks, not a 4096² surface: the
-    /// statistics that decide what a texture is for are stable well below the
-    /// size anyone would look at, and a mip chain means the small version is
-    /// already in the file.
+    /// The largest level if every one is smaller than that.
     pub fn smallest_at_least(&self, least: u32) -> u32 {
         smallest_at_least(self.width, self.height, self.mips, least)
     }
@@ -457,15 +432,12 @@ impl<'a> Dds<'a> {
         self.header.smallest_at_least(least)
     }
 
-    /// The bytes of one mip, or nothing when the file is shorter than it claims.
-    ///
-    /// Truncated DDS files are common enough — an interrupted
-    /// download leaves one — that this returns rather than panicking on a slice.
+    /// The bytes of one mip level. Fails if the file ends before they do, as an interrupted download may.
     pub fn level(&self, mip: u32) -> Result<&'a [u8], Refusal> {
         self.face_level(0, mip)
     }
 
-    /// The bytes of one mip of a cube's face or an array's layer `face`, or nothing when the file is shorter than it claims.
+    /// The bytes of one mip of a cube's face or an array's layer `face`. Fails if the file ends before they do.
     pub fn face_level(&self, face: u32, mip: u32) -> Result<&'a [u8], Refusal> {
         let range = self.header.face_range_of(face, mip)?;
         let wanted = range.end;
@@ -489,8 +461,7 @@ pub fn full_chain(width: u32, height: u32) -> u32 {
 }
 
 /// A DDS around surfaces already stored in DXGI `dxgi`: a DX10 header and the bytes, nothing re-encoded. `mips` is one slice a mip, tightly packed, largest
-/// first, as `Format::bytes_for` counts them; a mip whose size does not match is refused, because a header that
-/// disagrees with its pixels is a file every reader decodes into noise.
+/// first, as `Format::bytes_for` counts them. Fails if a level's size does not match.
 pub fn write(dxgi: u32, width: u32, height: u32, mips: &[&[u8]]) -> Result<Vec<u8>, Refusal> {
     let format = Format::from_dxgi(dxgi).ok_or(Refusal::Format(Stated::Dxgi(dxgi)))?;
     if mips.is_empty() || width == 0 || height == 0 {

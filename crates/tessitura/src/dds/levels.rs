@@ -34,8 +34,9 @@ impl Header {
         Some(out)
     }
 
-    /// Its top in a file of `length` bytes, then every level of `chain`, a file of `chain_length` bytes built from it
-    /// with each level below its top down to 1×1; none where `chain` is not that.
+    /// For a program that keeps the missing mip levels in a second DDS file: the top level in this file, `length` bytes
+    /// long, then every level of `chain`, `chain_length` bytes long, which holds each level below it down to 1×1. `None` if
+    /// `chain` does not fit.
     pub fn chained(&self, length: usize, chain: &Header, chain_length: usize) -> Option<Levels> {
         let fits = self.alone() && chain.alone() && self.mips < self.full_chain() && chain.mips + 1 == self.full_chain() && chain.dxgi == self.dxgi;
         if !fits || (chain.width, chain.height) != self.size_of(1) {
@@ -49,8 +50,8 @@ impl Header {
         Some(out)
     }
 
-    /// Its own levels in a file of `length` bytes, nothing for those down to `first`, then every level of `small`, a
-    /// file of `small_length` bytes built from it with each level from `first` down to 1×1; none where `small` is not that.
+    /// As [`Header::chained`], for a second file `small` that holds only the levels from `first` down to 1×1. Levels between
+    /// the two files are left empty. `None` if `small` does not fit.
     pub fn over_small(&self, length: usize, small: &Header, small_length: usize, first: u32) -> Option<Levels> {
         let fits = self.alone() && small.alone() && self.mips <= first && small.mips + first == self.full_chain() && small.dxgi == self.dxgi;
         if !fits || (small.width, small.height) != self.size_of(first) {

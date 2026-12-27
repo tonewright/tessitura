@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Textures encoded: a level block-compressed whole, only where it changed or over the one it replaces, and a level below one built straight from
-//! its stored blocks by `tessitura::mips`' rules. Handed pixels, returns bytes; `tessitura::write_dds` wraps them
-//! in a file.
+//! Compresses textures to BC1, BC3, BC4, BC5 and BC7, and writes plain 8-bit formats: a whole level, several at once, or
+//! only the blocks that changed.
+//!
+//! You pass an image and get the bytes of a level. `tessitura::write_dds` puts levels in a file, and
+//! `tessitura::mips::chain` makes the smaller ones.
 //!
 //! ```
 //! use tessitura::{write_dds, Format, Image};

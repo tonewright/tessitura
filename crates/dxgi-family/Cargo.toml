@@ -2,14 +2,14 @@
 name = "dxgi-family"
 version.workspace = true
 edition.workspace = true
-description = "DXGI's formats: their names, families, typeless twins and colour spaces, the bytes an element takes, and a half's value"
+description = "DXGI formats by name and number, with their sRGB and typeless relatives, element sizes and half floats"
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
 rust-version.workspace = true
 
 [features]
-# A format's element, how an engine makes its textures and a colour space, written and read.
+# Reads and writes `Element`, `Made` and `ColourSpace`.
 serde = ["dep:serde"]
 
 [dependencies]
