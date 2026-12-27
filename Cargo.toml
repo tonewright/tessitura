@@ -1,8 +1,9 @@
 [workspace]
 resolver = "2"
 members = ["crates/*", "tools/*"]
-# The first needs a nightly toolchain, and the second links the decoders it measures.
-exclude = ["tools/fuzz", "tools/rivals"]
+# The first adds nothing to the lock file here, the second needs a nightly toolchain, and the third links the decoders it
+# measures.
+exclude = ["tools/checks", "tools/fuzz", "tools/rivals"]
 
 [workspace.package]
 version = "0.1.0"
@@ -39,9 +40,6 @@ dxgi-family = { path = "crates/dxgi-family" }
 tessitura = { path = "crates/tessitura" }
 tessitura-encode = { path = "crates/tessitura-encode" }
 spoilt = { path = "tools/spoilt" }
-
-metronome = { git = "https://github.com/tonewright/metronome", rev = "9c990b90a5260fbec908e2073dd98dbd5a8652a8" }
-spoiling = { git = "https://github.com/tonewright/metronome", rev = "9c990b90a5260fbec908e2073dd98dbd5a8652a8" }
 
 # A test decodes and encodes whole levels.
 [profile.dev]

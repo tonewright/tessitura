@@ -19,8 +19,9 @@ A crate in `crates` depends only on those above it in this table.
 | `tessitura` | formats, DDS, PNG and JPEG, decoding, mip levels and sampling |
 | `tessitura-encode` | encoding |
 
-`tools` holds what is not a library: `spoilt`, a function for each reader; `fuzz` and `checks`, which run those on damaged
-files; `checks` also tests the rules below; and `rivals`, which times other decoders. `fuzz` and `rivals` are workspaces of their own.
+`tools` holds what is not a library: `spoilt`, a function for each reader; `fuzz`, which runs those on damaged files;
+`checks`, which tests the rules below; and `rivals`, which times other decoders. All but `spoilt` are workspaces of their
+own.
 
 ## Rules
 
@@ -64,8 +65,9 @@ files; `checks` also tests the rules below; and `rivals`, which times other deco
   under 300 characters. It has at most 200 lines and a row in [DECISIONS](DECISIONS.md).
 - A change to the interface updates [DESIGN](docs/DESIGN.md) in the same commit, with the reason for the choice.
 
-`cargo test -p checks` tests the layout, the sizes, where `unsafe` is, the licence headers and the docs. What is over a limit
-today is listed in `tools/checks/over.txt`, and that list only shrinks.
+`cargo test --manifest-path tools/checks/Cargo.toml` tests the layout, the sizes, where `unsafe` is, the licence headers and
+the docs, with [Metronome](https://github.com/tonewright/metronome). What is over a limit today is listed in
+`tools/checks/over.txt`, and that list only shrinks.
 
 ## Working
 

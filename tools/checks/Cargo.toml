@@ -1,26 +1,19 @@
 [package]
 name = "checks"
-version.workspace = true
-edition.workspace = true
-description = "Checks the rules of CLAUDE.md that a machine can check, and runs every reader on damaged files, with Metronome"
-license.workspace = true
-repository.workspace = true
-rust-version.workspace = true
-publish.workspace = true
+edition = "2021"
+description = "Checks the rules of CLAUDE.md that a machine can check, with Metronome"
+license = "GPL-3.0-or-later"
+publish = false
 
-[lints]
-workspace = true
+# Keeps it out of the main workspace and its lock file.
+[workspace]
 
-[dev-dependencies]
-metronome.workspace = true
-spoiling.workspace = true
-spoilt.workspace = true
-tessitura.workspace = true
+[dependencies]
+metronome = { git = "https://github.com/tonewright/metronome", tag = "v0.2.0" }
 
 [[test]]
 name = "rules"
 path = "rules.rs"
 
-[[test]]
-name = "spoilt"
-path = "spoilt.rs"
+[profile.dev.package."*"]
+opt-level = 1

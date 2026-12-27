@@ -10,12 +10,6 @@ use tessitura::{decode, Dds, Format, InTurn, ViewMut};
 /// A JPEG of eight texels a side, as this holds no encoder of one.
 pub const JPEG: &[u8] = include_bytes!("../../../crates/tessitura/src/image/eight.jpg");
 
-/// One reader.
-pub type Reader = fn(&[u8]);
-
-/// The readers by name, as the fuzz targets are called.
-pub const READERS: [(&str, Reader); 3] = [("dds", dds), ("levels", levels), ("picture", picture)];
-
 /// The bytes as a DDS file: its header, every level's place, its smallest levels decoded, and one folded from its top.
 pub fn dds(bytes: &[u8]) {
     let Ok(file) = Dds::read(bytes) else { return };
