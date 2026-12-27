@@ -70,15 +70,14 @@ fn thumbnail(file: &[u8]) -> Result<Image, Refusal> {
 ```rust
 use tessitura::mips::{chain, picture_rules};
 use tessitura::{write_dds, Format, Image};
-use tessitura_encode::{encode, Quality, Target};
+use tessitura_encode::{encode_levels, Quality, Target};
 
 fn texture(picture: &Image) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     let below = chain(picture.view(), &picture_rules(true), u32::MAX); // colour halved as light, not as bytes
-    let mut levels = Vec::new();
-    for image in std::iter::once(picture).chain(&below) {
-        levels.push(encode(image, Target::for_image(Format::Bc7, Quality::Basic, image))?.level);
-    }
-    let levels: Vec<&[u8]> = levels.iter().map(Vec::as_slice).collect();
+    let images = std::iter::once(picture).chain(&below);
+    let images: Vec<_> = images.map(|image| (image, Target::for_image(Format::Bc7, Quality::Basic, image))).collect();
+    let levels = encode_levels(&images, None)?; // all at once, which keeps every core busy
+    let levels: Vec<&[u8]> = levels.iter().map(|encoded| encoded.level.as_slice()).collect();
     Ok(write_dds(Format::Bc7.dxgi(true), picture.width, picture.height, &levels)?)
 }
 ```

@@ -1,13 +1,54 @@
 # How fast Tessitura is
 
-**Status:** record, 2026-12-25. What decoding and folding a texture costs, beside other decoders, how it was measured, and what was not.
+**Status:** record, 2026-12-27. What decoding, folding and encoding a texture costs, beside other decoders, how it was measured, and what was not.
 
 Two programs print these, the median of nine runs each:
 
 - `cargo run --release -p tessitura-encode --example speed` for every format and rule, on one thread and on every core, of
-  a picture it makes; with `-- <file.dds>...`, of files of your own.
+  a picture it makes; with `-- <file.dds>...`, of files of your own, and what making and encoding their levels takes.
 - `cargo run --release --manifest-path tools/rivals/Cargo.toml` for the same picture beside two other decoders, on one
   thread, with how many texels differ.
+
+## 2026-12-27: each block once, and folds by a kernel
+
+The same processor, more than half busy with other work, the library before and after taking turns in one program. Every
+byte and texel was compared, and none differs.
+
+**BC7 encoded.** Sixteen textures made for a game, 2048² and 4096², their levels below the top made and encoded on every
+core. The sum of each texture's best of five, the median of three runs; processor time wavers less than the clock on the
+wall.
+
+| Quality | Before | Now | Processor time, before | Now |
+| :--- | ---: | ---: | ---: | ---: |
+| Basic | 10.4 s | **5.5 s** | 107 s | **61 s** |
+| Draft | 0.91 s | **0.51 s** | 8.8 s | **5.1 s** |
+
+- **Why**: of 395 BC7 textures drawn evenly from two games' mods, two blocks in three or more are met again in the same
+  texture, and three in five are the one on their left again.
+- **All levels in one call** took 2 to 7 % less than a call each.
+- **Where nothing repeats**, as in noise, looking costs at most a few % at Basic. At Draft it costs 6 to 20 % of the
+  processor's time, the most for a small level, and on every core of a quiet machine took half as long again.
+
+**Every level below 4096² by a rule**, in ms, the median of 25 calls: on one thread the median of three runs, on every
+core the quietest, whose time is mostly the memory's.
+
+| Rule | One thread, before | Now | Every core, before | Now |
+| :--- | ---: | ---: | ---: | ---: |
+| Mean | 11.4 | **7.8** | 6.9 | 6.9 |
+| Colour in linear light | 42.6 | **28.1** | 8.9 | **7.3** |
+| Alpha with its colour | 61.7 | **31.4** | 11.0 | **7.6** |
+| Coverage | 54.9 | **40.0** | 11.0 | **9.6** |
+| Cut | 53.1 | **38.2** | 16.5 | **14.8** |
+| Normals | 68.9 | **17.3** | 11.7 | **6.9** |
+| The commonest value | 30.7 | **8.8** | 8.3 | **7.2** |
+
+Into memory kept, a row alone gains more: 1.7 times in linear light, 3.5 for the mean, 4.4 for normals and 9 for the
+commonest value. On an efficiency core it gains 1.3 to 4.3 times.
+
+**BC7 decoded** from the same sixteen on one thread: 1.3 times faster; where no block repeats, no
+faster, and up to a tenth slower on an efficiency core.
+
+**Not measured**: an AMD or an ARM processor.
 
 ## 2026-12-25: every format, and every rule
 

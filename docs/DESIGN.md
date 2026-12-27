@@ -1,6 +1,6 @@
 # Tessitura's design
 
-**Status:** partly built, 2026-12-25. What belongs in Tessitura, the choices it rests on and what each beat, and the steps ahead. Steps 1 and 2 stand, and 6 but for ARM.
+**Status:** partly built, 2026-12-27. What belongs in Tessitura, the choices it rests on and what each beat, and the steps ahead. Steps 1 and 2 stand, and 6 but for ARM.
 
 ## Scope
 
@@ -47,6 +47,9 @@ file format, a GPU's rules or a plain loop. If it needs an opinion about what a 
 7. **Encoding is Intel's code, and what is ours works above it**: only changed blocks encoded, a block met before reused,
    a channel held exact, BC1's clear texels. *Beat: an encoder of our own, for its upkeep; Overtone measured
    seven BC7 encoders on its users' textures, and Intel's gave the best alpha and the smallest worst error.*
+   Most BC7 blocks of a game's texture are met more than once ([BENCHMARKS](BENCHMARKS.md)), so each is held against the
+   few thousand around it and encoded once; a memo joins one call to the next, never the levels of one. *Beat: against its whole level, which finds hardly more and makes every thread wait for the others.*
+   The other formats encode sooner than a block is looked up.
 8. **Formats are a closed set, not a trait**: they are known, and a table can be read, listed and tested whole. The set
    grows, as the refusals and the rules do, so each of those enums is `non_exhaustive`: a program that matches on one
    says what it does with the rest. *Beat: a new format breaking every program that lists them.*

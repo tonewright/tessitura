@@ -179,28 +179,121 @@ fn a_level_encoded_with_a_memo_holding_its_blocks_is_the_level_encoded_alone() {
     let draft = Target { quality: Quality::Draft, ..target(Format::Bc7) };
     for target in [target(Format::Bc7), draft, held, target(Format::Bc1), target(Format::Bc4)] {
         for shift in [0, 4, 0, 8] {
-            assert_eq!(encode_with(&tiled(shift), target, &mut memo), encode(&tiled(shift), target), "{target:?} {shift}");
+            assert_eq!(encode_levels(&[(&tiled(shift), target)], Some(&mut memo)), encode(&tiled(shift), target).map(|alone| vec![alone]), "{target:?} {shift}");
+        }
+    }
+}
+
+// Six blocks by two, two of them met again: beside themselves, and in the row below.
+fn quilt() -> Image {
+    let mut image = flat(24, 8, [0, 0, 0, 255]);
+    for (at, texel) in image.rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let (x, y) = (at % 24, at / 24);
+        let x = if y < 4 { x - usize::from(x / 4 == 2) * 4 } else { x % 20 };
+        let y = if x / 4 == 0 { y % 4 } else { y };
+        texel.copy_from_slice(&[(x * 11 + y * 3) as u8, (y * 29 + x % 5 * 7) as u8, ((x / 4) * 40 + y * 9) as u8, if x / 4 == 3 { (y * 31) as u8 } else { 255 }]);
+    }
+    image
+}
+
+#[test]
+fn every_block_of_a_level_is_encoded_as_it_is_alone_one_met_again_with_it() {
+    let shown = quilt();
+    let mut solid = quilt();
+    solid.rgba.as_chunks_mut::<4>().0.iter_mut().for_each(|texel| texel[3] = 255);
+    let held = Target { exact: [true, false, false, true], ..target(Format::Bc7) };
+    for (image, target) in [
+        (&shown, target(Format::Bc7)),
+        (&shown, held),
+        (&solid, Target { opaque: true, ..target(Format::Bc7) }),
+        (&solid, target(Format::Bc1)),
+        (&shown, Target { exact: [false, false, false, true], ..target(Format::Bc3) }),
+        (&shown, target(Format::Bc4)),
+        (&shown, target(Format::Bc5)),
+    ] {
+        let Encoded { level, inexact } = encode(image, target).unwrap();
+        let size = level.len() / 12;
+        let mut drifting = 0;
+        for (k, block) in level.chunks_exact(size).enumerate() {
+            let (x, y) = (k % 6 * 4, k / 6 * 4);
+            let rgba = (y..y + 4).flat_map(|row| image.rgba[(row * 24 + x) * 4..(row * 24 + x + 4) * 4].to_vec()).collect();
+            let alone = encode(&Image { width: 4, height: 4, rgba }, target).unwrap();
+            assert_eq!(block, alone.level, "{target:?} block {k}");
+            drifting += alone.inexact;
+        }
+        assert_eq!(inexact, drifting, "{target:?}");
+    }
+}
+
+#[test]
+fn levels_encoded_together_are_each_as_encoded_alone_and_one_refused_refuses_all() {
+    let (large, small) = (quilt(), flat(6, 3, [11, 0, 40, 255]));
+    let opaque = Target { opaque: true, ..target(Format::Bc7) };
+    let held = |format| Target { exact: [true, false, false, true], ..target(format) };
+    let levels = [
+        (&large, target(Format::Bc7)), (&small, opaque), (&large, held(Format::Bc7)), (&small, target(Format::Bc1)), (&large, target(Format::Rg8)),
+        (&small, held(Format::Bc7)), (&large, held(Format::Bc3)), (&large, opaque),
+    ];
+    let alone: Vec<Encoded> = levels.iter().map(|(image, target)| encode(image, *target).unwrap()).collect();
+    let drifting: Vec<bool> = alone.iter().map(|level| level.inexact > 0).collect();
+    assert_eq!(drifting, [false, false, true, false, false, false, true, false]);
+    assert_eq!(encode_levels(&levels, None).unwrap(), alone);
+    assert_eq!(encode_levels(&levels, Some(&mut Memo::default())).unwrap(), alone);
+    assert_eq!(encode_levels(&[], None), Ok(vec![]));
+    assert_eq!(encode_levels(&[(&small, opaque), (&large, target(Format::Bc1))], None), Err(Refusal::Alpha));
+}
+
+#[test]
+fn a_block_met_again_over_other_bytes_is_mended_from_its_own() {
+    let noise = Image { width: 4, height: 4, rgba: (0..64u32).map(|at| (at.wrapping_mul(2_654_435_761) >> 21) as u8).collect() };
+    let floor = encode(&noise, target(Format::Bc7)).unwrap().level;
+    let mut drawn = decoded(&floor, Format::Bc7, 4, 4);
+    drawn.rgba.as_chunks_mut::<4>().0.iter_mut().for_each(|texel| texel[0] ^= 9);
+    let image = Image { width: 8, height: 4, rgba: drawn.rgba.as_chunks::<16>().0.iter().flat_map(|line| line.repeat(2)).collect() };
+    let exact = Target { exact: [false, false, false, true], ..target(Format::Bc7) };
+    for (level, mended) in [([floor.clone(), vec![0; 16]], 0), ([vec![0; 16], floor.clone()], 1)] {
+        let mut level = level.concat();
+        assert_eq!(encode_region(&image, exact, Rect { x: 0, y: 0, width: 8, height: 4 }, &mut level), Ok(1));
+        let alphas = |block: usize| Format::Bc7.decode_block(&level[block * 16..][..16]).map(|texel| texel[3]);
+        let wanted: [u8; 16] = std::array::from_fn(|at| drawn.rgba[at * 4 + 3]);
+        assert_eq!([0, 1].map(|block| alphas(block) == wanted), [mended == 0, mended == 1]);
+    }
+}
+
+#[test]
+fn two_blocks_of_one_hash_are_each_encoded_as_themselves() {
+    // The hash multiplies its first eight bytes, less this seed of its own, by the next eight: here by nothing.
+    let block = |at: u8| -> [u8; 64] { std::array::from_fn(|i| match i { 0..8 => 0x243f_6a88_85a3_08d3u64.to_le_bytes()[i], 8..16 => at * 90 + i as u8, _ => 40 }) };
+    let blocks = [0, 1, 0, 1, 2].map(block);
+    let hash = |texels: &[u8; 64]| std::hash::BuildHasher::hash_one(&rustc_hash::FxBuildHasher, (*texels, [0u8; 16]));
+    assert!(blocks.iter().all(|texels| hash(texels) == hash(&blocks[0])));
+    let image = Image { width: 20, height: 4, rgba: (0..4).flat_map(|line| blocks.iter().flat_map(move |block| block[line * 16..][..16].to_vec())).collect() };
+    let alone = blocks.map(|block| encode(&Image { width: 4, height: 4, rgba: block.to_vec() }, target(Format::Bc7)).unwrap().level);
+    assert!(alone[0] != alone[1] && alone[1] != alone[2]);
+    assert_eq!(encode(&image, target(Format::Bc7)).unwrap().level, alone.concat());
+}
+
+#[test]
+fn a_level_of_more_blocks_than_are_held_against_each_other_is_each_block_s_own() {
+    // The last is the first again.
+    let texel = |at: u32| { let block = at / 4 % 4098; [(block % 64 * 4) as u8, (block / 64 * 3) as u8, 90, 255] };
+    for (width, height) in [(4, 4 * 4099), (4 * 4099, 4)] {
+        let image = Image { width, height, rgba: (0..width * height).flat_map(|at| texel(if width == 4 { at / 4 } else { at % width })).collect() };
+        let draft = Target { quality: Quality::Draft, ..target(Format::Bc7) };
+        let level = encode(&image, draft).unwrap().level;
+        for block in [0, 1, 4095, 4096, 4098] {
+            assert_eq!(level[block * 16..][..16], encode(&flat(4, 4, texel(block as u32 * 4)), draft).unwrap().level, "{width}x{height} block {block}");
         }
     }
 }
 
 #[test]
-fn every_block_of_a_level_is_encoded_as_it_is_alone() {
-    let mut image = flat(24, 8, [0, 0, 0, 255]);
-    for (at, texel) in image.rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-        let (x, y) = (at % 24, at / 24);
-        texel[..3].copy_from_slice(&[(x * 11 + y * 3) as u8, (y * 29 + x % 5 * 7) as u8, ((x / 4) * 40 + y * 9) as u8]);
-    }
-    let alpha = Target { opaque: false, ..target(Format::Bc7) };
-    let opaque = Target { opaque: true, ..target(Format::Bc7) };
-    for target in [alpha, opaque, target(Format::Bc1), target(Format::Bc3), target(Format::Bc4), target(Format::Bc5)] {
-        let level = encode(&image, target).unwrap().level;
-        let size = level.len() / 12;
-        for (k, block) in level.chunks_exact(size).enumerate() {
-            let (x, y) = (k % 6 * 4, k / 6 * 4);
-            let rgba = (y..y + 4).flat_map(|row| image.rgba[(row * 24 + x) * 4..(row * 24 + x + 4) * 4].to_vec()).collect();
-            let alone = encode(&Image { width: 4, height: 4, rgba }, target).unwrap().level;
-            assert_eq!(block, alone, "{target:?} block {k}");
-        }
-    }
+fn rects_out_of_order_apart_and_over_each_other_write_the_blocks_they_touch_alone() {
+    let image = flat(28, 4, [90, 120, 150, 255]);
+    let block = encode(&flat(4, 4, [90, 120, 150, 255]), target(Format::Bc7)).unwrap().level;
+    let rect = |x, width| Rect { x, y: 1, width, height: 2 };
+    let mut level = vec![7; 7 * 16];
+    encode_regions(&image, target(Format::Bc7), &[rect(20, 4), rect(8, 5), rect(0, 4), rect(9, 2), rect(3, 0)], &mut level).unwrap();
+    let written: Vec<bool> = level.chunks(16).map(|now| if now == block { true } else { assert_eq!(now, [7; 16]); false }).collect();
+    assert_eq!(written, [true, false, true, true, false, true, false]);
 }
