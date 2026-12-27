@@ -11,11 +11,12 @@ request, run these:
 ```sh
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace --all-features
+cargo test --locked --manifest-path tools/checks/Cargo.toml
 cargo test --locked -p tessitura --no-default-features
 cargo doc --locked --workspace --all-features --no-deps
 ```
 
-The tests include [the rules](CLAUDE.md) that a machine can check. Do not run `cargo fmt`: the code is formatted by hand.
+The third tests [the rules](CLAUDE.md) that a machine can check. Do not run `cargo fmt`: the code is formatted by hand.
 
 | If you change | Also |
 | :--- | :--- |

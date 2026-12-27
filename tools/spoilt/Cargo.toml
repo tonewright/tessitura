@@ -2,7 +2,7 @@
 name = "spoilt"
 version.workspace = true
 edition.workspace = true
-description = "Each reader of Tessitura as a function over any bytes, for the test that spoils files at random and for the fuzzer"
+description = "Each reader of Tessitura as a function over any bytes, for the fuzzer"
 license.workspace = true
 publish.workspace = true
 

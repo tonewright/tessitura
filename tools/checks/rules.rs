@@ -3,33 +3,36 @@
 
 //! Checks this repository against the rules of CLAUDE.md that a machine can check.
 
-use metronome::{House, Order};
+use metronome::{crates, rule, sources, tonewright, Check, Fault, Rule};
 
-const CRATES: [&str; 3] = ["dxgi-family", "tessitura", "tessitura-encode"];
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-const fn house<'a>(unsaid: &'a [&'a str]) -> House<'a> {
-    House { root: ROOT, checks: "tools/checks", order: Order::Row(&CRATES), prefix: Some(""), unsaid }
+const ORDER: [&str; 4] = ["crates/dxgi-family", "crates/tessitura", "crates/tessitura-encode", "tools"];
+// The kernels, the calls into them and the allocation of an image.
+const UNSAFE: [&str; 7] = ["avx2.rs", "bc7.rs", "bc7/tests.rs", "blocks.rs", "floats.rs", "image.rs", "mips/squares.rs"];
+
+fn unsafe_in_its_files() -> Rule<'static> {
+    rule("unsafe-file", "write it in safe code, or move it to a file of the list in rules.rs", |repo| {
+        let listed = |path: &str| path.strip_prefix("crates/tessitura/src/").is_some_and(|file| UNSAFE.contains(&file));
+        repo.lines(&[".rs"]).filter(|line| line.text.contains("unsafe ") && !listed(line.path)).map(|line| line.fault("is unsafe")).collect()
+    })
+}
+
+fn licence_beside_each_manifest() -> Rule<'static> {
+    rule("crate-licence", "copy LICENSE beside the manifest, for the programs that gather notices", |repo| {
+        let shipped = repo.packages().iter().filter(|package| package.is_in("crates"));
+        shipped.filter(|package| repo.text(&package.file("LICENSE")) != repo.text("LICENSE")).map(|package| Fault::at(package.file("Cargo.toml"), "has no copy of LICENSE")).collect()
+    })
 }
 
 #[test]
 fn the_repository_holds_its_rules() {
-    // An optional, unshared list of words the repository must not hold, one a line.
-    let unsaid = std::fs::read_to_string(format!("{ROOT}/local/unsaid.txt")).unwrap_or_default();
-    let unsaid: Vec<&str> = unsaid.lines().filter(|word| !word.is_empty()).collect();
-    house(&unsaid).hold();
-}
-
-#[test]
-fn unsafe_code_is_the_kernels_the_calls_into_them_and_the_allocation_of_an_image_alone() {
-    let held = ["avx2.rs", "bc7.rs", "bc7/tests.rs", "blocks.rs", "floats.rs", "image.rs", "mips/squares.rs"].map(|file| format!("crates/tessitura/src/{file}"));
-    let repo = house(&[]).read();
-    let elsewhere: Vec<&str> = repo.files(&[".rs"]).filter(|(at, text)| text.contains("unsafe ") && !held.iter().any(|one| one == at) && *at != "tools/checks/rules.rs").map(|(at, _)| at).collect();
-    assert!(elsewhere.is_empty(), "{elsewhere:?}");
-}
-
-#[test]
-fn every_crate_carries_the_licence_beside_its_manifest_for_the_programs_that_gather_notices() {
-    let repo = house(&[]).read();
-    let without: Vec<&str> = CRATES.into_iter().filter(|one| repo.text(&format!("crates/{one}/LICENSE")) != repo.text("LICENSE")).collect();
-    assert!(without.is_empty(), "{without:?}");
+    Check::new(ROOT, "tools/checks")
+        .rules(tonewright::rules("GPL-3.0-or-later"))
+        .rule(crates::order(&ORDER))
+        .rule(crates::named("", &["crates"]))
+        .rule(unsafe_in_its_files())
+        .rule(licence_beside_each_manifest())
+        // An optional, unshared list of words the repository must not hold, one a line.
+        .rule(sources::banned("unsaid", sources::words_in(format!("{ROOT}/local/unsaid.txt"))))
+        .hold();
 }
