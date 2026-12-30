@@ -3,6 +3,10 @@
 Bug reports, questions and fixes are welcome. Before a larger change, read [what belongs here](docs/DESIGN.md#scope) and
 open an issue. You need Rust, installed with rustup. On Linux you also need `g++`.
 
+For a texture issue, give the format, dimensions, mip count, tool that wrote it, failing call and
+expected texels. Include the revision, platform and a comparison with another decoder if available.
+Use a texture you made yourself. If a change affects texels, identify them and raise `READING`.
+
 ## Checks
 
 While you work, run the tests of one crate, such as `cargo test --locked -p tessitura mips`. Before you open a pull
